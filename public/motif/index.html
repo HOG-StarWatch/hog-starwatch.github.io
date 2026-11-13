@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>motif</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="wrap">
+
+  <header class="bar">
+    <h1 class="mark">motif</h1>
+  </header>
+
+  <div class="grid">
+
+    <section class="col main" aria-label="搜索">
+      <div class="card">
+        <div class="search">
+          <input id="songInput" type="search" placeholder="输入歌曲名搜索" autocomplete="off" spellcheck="false" aria-label="歌曲名">
+          <button id="searchBtn" class="btn solid" type="button">搜索</button>
+          <button id="uploadBtn" class="btn" type="button">上传</button>
+          <input id="uploadInput" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden>
+        </div>
+
+        <p id="status" class="status" role="status" aria-live="polite">就绪。</p>
+
+        <div id="results" class="results" hidden>
+          <p id="resultsCount" class="results-head">搜索结果</p>
+          <ul id="resultList" class="list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="col side" aria-label="播放器">
+      <div class="card">
+        <p id="emptyHint" class="hint">还没有载入曲子。<br>在左侧搜索并点「使用」，或直接上传本地 .mid 文件，然后在这里试听、生成 Motif、导出。</p>
+
+        <div id="player" hidden>
+          <h2 id="selTitle" class="title">-</h2>
+          <p id="selMeta" class="meta">-</p>
+          <p id="layers" class="layers" hidden></p>
+
+          <div class="tones">
+            <span class="tones-label">音色</span>
+            <div class="seg seg-tones" id="toneGroup" role="group" aria-label="音色">
+              <button class="btn" type="button" data-tone="pre8bit" title="2 声部，最骨感的 8-bit">Pre-8Bit</button>
+              <button class="btn on" type="button" data-tone="nes_gb" title="NES / Game Boy 风格">NES/GB</button>
+              <button class="btn" type="button" data-tone="snes" title="采样合成 + 立体声回声">SNES</button>
+              <button class="btn" type="button" data-tone="gameboy" title="真实 Game Boy APU（v2 引擎）">Game Boy</button>
+            </div>
+            <div class="volume" title="音量（只影响播放，不影响导出）">
+              <svg class="ico vol-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6h2.1L8.3 3.2v9.6L5.1 10H3z"/><path d="M10.2 5.7a3.1 3.1 0 0 1 0 4.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+              <input id="volume" class="vol" type="range" min="0" max="100" value="100" aria-label="音量">
+            </div>
+          </div>
+
+          <div class="roll-wrap">
+            <canvas id="roll" class="roll" aria-label="MIDI 钢琴卷帘可视化"></canvas>
+            <button id="rollExpand" class="roll-expand" type="button" title="放大查看" aria-label="放大查看">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.6 2.6h3.8v3.8M13.4 2.6 9.2 6.8M6.4 13.4H2.6V9.6M2.6 13.4l4.2-4.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+          <div id="rollLegend" class="legend" hidden></div>
+
+          <div class="actions">
+            <button id="previewBtn" class="btn" type="button" disabled>试听原曲</button>
+            <button id="motifBtn" class="btn solid" type="button" disabled>生成 Motif</button>
+          </div>
+
+          <div id="gen" class="gen" hidden>
+            <div class="transport">
+              <div class="seg seg-icons">
+                <button id="playBtn" class="btn" type="button" title="播放" aria-label="播放">
+                  <svg class="ico ico-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.4 2.7 13.5 8l-8.1 5.3z"/></svg>
+                  <svg class="ico ico-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.3" y="3.5" width="2.7" height="9" rx="0.9"/><rect x="9" y="3.5" width="2.7" height="9" rx="0.9"/></svg>
+                </button>
+                <button id="stopBtn" class="btn" type="button" title="停止" aria-label="停止">
+                  <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.3" y="4.3" width="7.4" height="7.4" rx="1.1"/></svg>
+                </button>
+              </div>
+              <span class="time"><span id="curTime">0:00</span><span class="sep">/</span><span id="durTime">0:00</span></span>
+            </div>
+            <input id="progress" class="progress" type="range" min="0" max="1000" value="0" aria-label="进度">
+            <div class="seg seg-wide">
+              <button id="wavBtn" class="btn" type="button">导出 WAV</button>
+              <button id="midiBtn" class="btn" type="button">导出 MIDI</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+</main>
+<div id="lightbox" class="lightbox" hidden>
+  <div class="lightbox-panel" role="dialog" aria-modal="true" aria-label="钢琴卷帘放大视图">
+    <header class="lightbox-bar">
+      <span id="lightboxTitle" class="lightbox-title">钢琴卷帘</span>
+      <span class="lightbox-spacer"></span>
+      <div class="seg seg-icons seg-mini">
+        <button id="lbPlayBtn" class="btn" type="button" title="播放" aria-label="播放">
+          <svg class="ico ico-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.4 2.7 13.5 8l-8.1 5.3z"/></svg>
+          <svg class="ico ico-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.3" y="3.5" width="2.7" height="9" rx="0.9"/><rect x="9" y="3.5" width="2.7" height="9" rx="0.9"/></svg>
+        </button>
+        <button id="lbStopBtn" class="btn" type="button" title="停止" aria-label="停止">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.3" y="4.3" width="7.4" height="7.4" rx="1.1"/></svg>
+        </button>
+      </div>
+      <span id="lbTime" class="lightbox-time">0:00 / 0:00</span>
+      <button id="lightboxClose" class="btn tiny" type="button" title="关闭 (Esc)">✕</button>
+    </header>
+    <div class="lightbox-tools">
+      <div class="seg seg-mini" id="lbTones" role="group" aria-label="音色">
+        <button class="btn tiny" type="button" data-tone="pre8bit">Pre-8Bit</button>
+        <button class="btn tiny on" type="button" data-tone="nes_gb">NES/GB</button>
+        <button class="btn tiny" type="button" data-tone="snes">SNES</button>
+        <button class="btn tiny" type="button" data-tone="gameboy">Game Boy</button>
+      </div>
+      <div class="volume" title="音量（只影响播放，不影响导出）">
+        <svg class="ico vol-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6h2.1L8.3 3.2v9.6L5.1 10H3z"/><path d="M10.2 5.7a3.1 3.1 0 0 1 0 4.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+        <input id="lbVolume" class="vol" type="range" min="0" max="100" value="100" aria-label="音量">
+      </div>
+      <div class="seg seg-mini" id="lbMode" role="group" aria-label="拖动模式">
+        <button class="btn tiny on" type="button" data-mode="seek">跳转</button>
+        <button class="btn tiny" type="button" data-mode="loop">框选循环</button>
+      </div>
+      <button id="zoomOut" class="btn tiny" type="button" title="缩小">−</button>
+      <span id="zoomLabel" class="lightbox-zoom">1×</span>
+      <button id="zoomIn" class="btn tiny" type="button" title="放大">+</button>
+      <button id="followBtn" class="btn tiny on" type="button" title="播放时自动跟随播放头">跟随</button>
+      <span class="tools-label">范围</span>
+      <div class="seg seg-mini" id="pngRange" role="group" aria-label="导出范围">
+        <button class="btn tiny on" type="button" data-range="view">视图</button>
+        <button class="btn tiny" type="button" data-range="loop" disabled>选区</button>
+      </div>
+      <span class="tools-label">背景</span>
+      <div class="seg seg-mini" id="pngBg" role="group" aria-label="导出背景">
+        <button class="btn tiny on" type="button" data-bg="dark">深色</button>
+        <button class="btn tiny" type="button" data-bg="light">白色</button>
+        <button class="btn tiny" type="button" data-bg="transparent">透明</button>
+      </div>
+      <input id="pngBgColor" class="color-input" type="color" value="#0b0b0d" title="自定义背景色" aria-label="自定义背景色">
+      <button id="pngBtn" class="btn tiny" type="button" title="导出当前视图为 PNG">PNG</button>
+    </div>
+    <canvas id="bigRoll" class="big-roll" aria-label="放大的钢琴卷帘"></canvas>
+    <div id="lightboxLegend" class="legend" hidden></div>
+    <div class="lightbox-foot">
+      <span id="lbLoopText" class="lb-loop-text"></span>
+      <button id="lbLoopClear" class="btn tiny" type="button" hidden>清除循环</button>
+      <span class="lightbox-hint">拖动跳转 · Shift 拖动框选 · 滚轮缩放 · ← → 5 秒 · Esc 关闭</span>
+    </div>
+  </div>
+</div>
+
+<script src="engines.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>

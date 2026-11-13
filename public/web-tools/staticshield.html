@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>StaticShield 在线加密 — 纯浏览器版</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#ddcdef;color:#3a2a5c;padding:20px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.wb-wrap{width:100%;max-width:560px}
+.wb-card{background:#fff;border-radius:16px;padding:32px;box-shadow:0 20px 60px rgba(80,40,140,.18)}
+.wb-card h1{margin:0 0 4px;font-size:22px;color:#4a2d80;text-align:center}
+.wb-subtitle{margin:0 0 18px;text-align:center;color:#7a6a96;font-size:13px}
+.wb-mode{border:1.5px solid #e4d6f5;border-radius:12px;padding:8px 14px 12px;margin-bottom:16px;display:flex;gap:18px;flex-wrap:wrap}
+.wb-legend{font-size:13px;color:#5a4a7a;font-weight:600;padding:0 4px}
+.wb-radio{font-size:14px;color:#4a2d80;cursor:pointer;display:flex;align-items:center;gap:6px}
+.wb-radio input{margin:0}
+.wb-label{display:block;margin:0 0 6px;font-size:13px;color:#5a4a7a}
+.wb-row{display:flex;gap:8px}
+.wb-input{width:100%;padding:11px 13px;border:1.5px solid #d9c9f0;border-radius:10px;font-size:16px;background:#fbf8ff;color:#3a2a5c;outline:none;margin-bottom:14px}
+.wb-input:focus{border-color:#9932cc;box-shadow:0 0 0 3px rgba(153,50,204,.15)}
+.wb-row .wb-input{margin-bottom:14px}
+.wb-mini{flex:0 0 auto;background:#f0e8fa;border:1.5px solid #d9c9f0;border-radius:10px;padding:0 14px;font-size:16px;cursor:pointer;color:#7a6a96;margin-bottom:14px}
+.wb-mini:hover{background:#e4d6f5}
+.wb-len{flex:0 0 auto;width:76px;padding:11px 8px;border:1.5px solid #d9c9f0;border-radius:10px;font-size:14px;background:#fbf8ff;color:#3a2a5c;outline:none;margin-bottom:14px;text-align:center}
+.wb-check{display:block;margin:0 0 14px;font-size:14px;color:#5a4a7a;cursor:pointer}
+.wb-tip{margin:6px 0 14px;color:#7a6a96;font-size:12px;line-height:1.5}
+.wb-filename{margin:0 0 14px;color:#4a2d80;font-weight:600;word-break:break-all;font-size:13px}
+.wb-btn{width:100%;padding:13px;border:none;border-radius:10px;background:#9932cc;color:#fff;font-size:15px;font-weight:600;cursor:pointer;margin-top:4px}
+.wb-btn:hover:not(:disabled){background:#8327b3}
+.wb-btn:disabled{opacity:.6;cursor:not-allowed}
+.wb-btn:active:not(:disabled){transform:translateY(1px)}
+.wb-error{margin:14px 0 0;color:#8b0000;font-size:14px;background:#fbeeee;border:1px solid #e8cccc;border-radius:8px;padding:10px;word-break:break-all}
+.wb-ok{margin:14px 0 0;color:#2d6a4f;font-size:14px;background:#eafaf1;border:1px solid #c3ecd5;border-radius:8px;padding:10px;word-break:break-all}
+.wb-stats{margin:8px 0 0;color:#5a4a7a;font-size:13px}
+.wb-foot{margin:18px 0 0;text-align:center}
+.wb-star{display:inline-flex;align-items:center;gap:6px;color:#9932cc;font-weight:600;font-size:14px;text-decoration:none;padding:8px 6px;border-radius:8px}
+.wb-star svg{fill:currentColor}
+.wb-star:hover{background:#f3eafa;text-decoration:none}
+.wb-badge{display:inline-block;background:#eafaf1;color:#2d6a4f;font-size:11px;padding:3px 8px;border-radius:6px;margin-left:6px;vertical-align:middle;font-weight:600}
+</style>
+</head>
+<body>
+<script>
+  // 全局兜底：捕获 Service Worker / 扩展脚本污染时页面仍可工作
+  window.addEventListener('error', function (e) {
+    // 仅记录，不打断；扩展错误与本页无关
+    if (e && e.filename && /sw\.js/i.test(e.filename)) return;
+    console.warn('[SS] window error:', e.message);
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    if (e && e.reason) console.warn('[SS] unhandled rejection:', e.reason);
+  });
+</script>
+<main class="wb-wrap">
+  <div class="wb-card">
+    <h1>StaticShield 在线加密<span class="wb-badge">纯浏览器 · 零上传</span></h1>
+    <p class="wb-subtitle">HTML 文件不出本机，全程在浏览器内用 WebCrypto 完成</p>
+
+    <fieldset class="wb-mode">
+      <legend class="wb-legend">加密模式</legend>
+      <label class="wb-radio"><input type="radio" name="wb-mode" id="wb-mode-single" checked> 单个 HTML 文件</label>
+      <label class="wb-radio"><input type="radio" name="wb-mode" id="wb-mode-zip"> 整站（zip 包）</label>
+    </fieldset>
+
+    <div id="wb-single-box">
+      <input type="file" id="wb-file-single" accept=".html,.htm,text/html" class="wb-input" aria-label="选择单个 HTML 文件">
+      <p class="wb-tip">支持单 HTML 文件。外链 CDN、远程图片等绝对 URL 会原样保留，不内联。</p>
+    </div>
+
+    <div id="wb-zip-box" hidden>
+      <input type="file" id="wb-file-zip" accept=".zip,application/zip" class="wb-input" aria-label="选择 zip 压缩包">
+      <p class="wb-tip">上传网页目录打成的 zip（含 <code>index.html</code>、<code>css/</code>、<code>js/</code>、图片等）。工具会扫描所有 HTML 逐个加密、保留非代码资源（图片/PDF 等），最终重新打包成 zip 下载。CDN/远程资源保持原样不内联。</p>
+    </div>
+
+    <p id="wb-filename" class="wb-filename"></p>
+
+    <label class="wb-label" for="wb-pwd">密码</label>
+    <div class="wb-row">
+      <input type="password" id="wb-pwd" class="wb-input" placeholder="加密密码" autocomplete="off" aria-describedby="wb-error">
+      <button type="button" id="wb-toggle" class="wb-mini" aria-label="显示密码"></button>
+    </div>
+    <div class="wb-row">
+      <input type="number" id="wb-pwd-len" class="wb-len" value="12" min="1" max="128" aria-label="随机密码位数">
+      <button type="button" id="wb-genpwd" class="wb-mini" aria-label="生成随机密码">🎲 生成</button>
+    </div>
+
+    <label class="wb-label" for="wb-hint">密码提示（可选）</label>
+    <input type="text" id="wb-hint" class="wb-input" placeholder="如：我的生日">
+
+    <label class="wb-check"><input type="checkbox" id="wb-sha512"> 使用 SHA-512（默认 SHA-256）</label>
+
+    <label class="wb-label" for="wb-remember">记住我天数（0 = 永久，留空 = 不启用）</label>
+    <input type="number" id="wb-remember" class="wb-input" min="0" placeholder="如 7">
+
+    <label class="wb-label" for="wb-logo">自定义 Logo（可选，默认取原网页图标）</label>
+    <input type="file" id="wb-logo" accept="image/*" class="wb-input">
+
+    <button type="button" id="wb-encrypt" class="wb-btn">加密并下载</button>
+    <p id="wb-error" class="wb-error" role="alert" hidden></p>
+    <p id="wb-ok" class="wb-ok" role="status" aria-live="polite" hidden></p>
+    <p id="wb-stats" class="wb-stats" aria-live="polite" hidden></p>
+
+    <p class="wb-foot">
+      <a class="wb-star" href="https://github.com/wangshengithub/staticshield" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+        ⭐ 欢迎 Star
+      </a>
+    </p>
+  </div>
+</main>
+
+<script type="text/plain" id="ss-main">
+var _ss_root = (typeof globalThis !== 'undefined') ? globalThis : this;
+/* === crypto-core (isomorphic, browser build) ============================= */
+(function (root, factory) {
+  'use strict';
+  root.StaticShieldCrypto = factory(root);
+})(_ss_root, function (root) {
+  'use strict';
+  var DEFAULT_ITERATIONS = 1000000, SALT_LEN = 16, IV_LEN = 16, PBKDF2_BITS = 512;
+  var subtle = root.crypto.subtle;
+
+  function b64encode(bytes) {
+    var arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    var CHUNK = 0x8000, s = '';
+    for (var i = 0; i < arr.length; i += CHUNK)
+      s += String.fromCharCode.apply(null, arr.subarray(i, Math.min(i + CHUNK, arr.length)));
+    return btoa(s);
+  }
+  function b64decode(str) {
+    var s = atob(str), arr = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) arr[i] = s.charCodeAt(i);
+    return arr;
+  }
+  function randomBytes(n) { return root.crypto.getRandomValues(new Uint8Array(n)); }
+
+  async function deriveBitsFromPassword(password, salt, iterations, useSha512) {
+    var keyMaterial = await subtle.importKey('raw', new TextEncoder().encode(password), { name: 'PBKDF2' }, false, ['deriveBits']);
+    var bits = await subtle.deriveBits(
+      { name: 'PBKDF2', salt: salt, iterations: iterations, hash: useSha512 ? 'SHA-512' : 'SHA-256' },
+      keyMaterial, PBKDF2_BITS);
+    return new Uint8Array(bits);
+  }
+  async function importKeys(bits) {
+    var encKey = await subtle.importKey('raw', bits.slice(0, 32), { name: 'AES-CBC' }, false, ['encrypt', 'decrypt']);
+    var macKey = await subtle.importKey('raw', bits.slice(32, 64), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+    return { encKey: encKey, macKey: macKey };
+  }
+  function buildAad(meta) {
+    var head = new TextEncoder().encode(meta.cipher + '|' + meta.kdf + '|'), iter = meta.iter >>> 0, b = new Uint8Array(4);
+    b[0] = (iter >>> 24) & 0xff; b[1] = (iter >>> 16) & 0xff; b[2] = (iter >>> 8) & 0xff; b[3] = iter & 0xff;
+    var out = new Uint8Array(head.length + 4); out.set(head, 0); out.set(b, head.length); return out;
+  }
+  function buildMacInput(aad, iv, salt, ct) {
+    var out = new Uint8Array(aad.length + iv.length + salt.length + ct.length);
+    out.set(aad, 0); out.set(iv, aad.length); out.set(salt, aad.length + iv.length); out.set(ct, aad.length + iv.length + salt.length);
+    return out;
+  }
+  async function encryptWithKeys(encKey, macKey, iv, salt, plaintextUint8, aad) {
+    var ctBuf = await subtle.encrypt({ name: 'AES-CBC', iv: iv }, encKey, plaintextUint8), ct = new Uint8Array(ctBuf);
+    var macBuf = await subtle.sign('HMAC', macKey, buildMacInput(aad, iv, salt, ct));
+    return { ct: ct, mac: new Uint8Array(macBuf) };
+  }
+  async function decryptWithKeys(meta, encKey, macKey) {
+    var iv = b64decode(meta.iv), salt = b64decode(meta.salt), ct = b64decode(meta.ct), mac = b64decode(meta.mac), aad = buildAad(meta);
+    var ok = await subtle.verify('HMAC', macKey, mac, buildMacInput(aad, iv, salt, ct));
+    if (!ok) throw new Error('MAC_VERIFY_FAILED');
+    var ptBuf = await subtle.decrypt({ name: 'AES-CBC', iv: iv }, encKey, ct);
+    return new TextDecoder().decode(ptBuf);
+  }
+  async function encryptHtml(html, password, options) {
+    options = options || {};
+    var useSha512 = !!options.useSha512, iterations = options.iterations || DEFAULT_ITERATIONS;
+    var meta = { cipher: 'AES-256-CBC', kdf: useSha512 ? 'PBKDF2-SHA512' : 'PBKDF2-SHA256', iter: iterations };
+    var salt = randomBytes(SALT_LEN), iv = randomBytes(IV_LEN);
+    var keys = await importKeys(await deriveBitsFromPassword(password, salt, iterations, useSha512));
+    var enc = await encryptWithKeys(keys.encKey, keys.macKey, iv, salt, new TextEncoder().encode(html), buildAad(meta));
+    meta.salt = b64encode(salt); meta.iv = b64encode(iv); meta.ct = b64encode(enc.ct); meta.mac = b64encode(enc.mac);
+    return meta;
+  }
+  async function decryptData(meta, password) {
+    var useSha512 = meta.kdf === 'PBKDF2-SHA512', salt = b64decode(meta.salt);
+    var keys = await importKeys(await deriveBitsFromPassword(password, salt, meta.iter, useSha512));
+    return decryptWithKeys(meta, keys.encKey, keys.macKey);
+  }
+
+  return {
+    b64encode: b64encode, b64decode: b64decode, randomBytes: randomBytes,
+    deriveBitsFromPassword: deriveBitsFromPassword, importKeys: importKeys,
+    encryptWithKeys: encryptWithKeys, decryptWithKeys: decryptWithKeys,
+    encryptHtml: encryptHtml, decryptData: decryptData,
+    DEFAULT_ITERATIONS: DEFAULT_ITERATIONS, SALT_LEN: SALT_LEN, IV_LEN: IV_LEN
+  };
+});
+
+/* === render (isomorphic) ================================================== */
+(function (root, factory) {
+  'use strict';
+  root.StaticShieldRender = factory();
+})(_ss_root, function () {
+  'use strict';
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function safeForScript(raw) {
+    var reScript = new RegExp(String.fromCharCode(60) + '/script', 'gi');
+    var reBang = new RegExp(String.fromCharCode(60) + '!--', 'g');
+    return String(raw).replace(reScript, String.fromCharCode(60) + '\\/script').replace(reBang, String.fromCharCode(60) + '\\!--');
+  }
+  var LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
+  function safeJson(obj) {
+    return JSON.stringify(obj).replace(/</g, '\\u003c').split(LS).join('\\u2028').split(PS).join('\\u2029');
+  }
+
+  var CSS = [
+    '*,*::before,*::after{box-sizing:border-box}',
+    'html,body{margin:0;padding:0}',
+    'body{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#ddcdef;color:#3a2a5c;padding:20px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}',
+    '.ss-wrap{width:100%;max-width:420px}',
+    '.ss-card{background:#fff;border-radius:16px;padding:36px 32px;text-align:center;box-shadow:0 20px 60px rgba(80,40,140,.18)}',
+    '.ss-logo{max-width:64px;max-height:64px;margin:0 auto 12px;display:block;border-radius:10px;object-fit:contain}',
+    '.ss-h1{font-size:20px;margin:6px 0 4px;color:#4a2d80}',
+    '.ss-sub{margin:0 0 20px;color:#7a6a96;font-size:14px}',
+    '.ss-inputrow{display:flex;gap:8px;margin-bottom:14px}',
+    '.ss-input{flex:1;min-width:0;padding:12px 14px;border:1.5px solid #d9c9f0;border-radius:10px;font-size:16px;background:#fbf8ff;color:#3a2a5c;outline:none;transition:border-color .15s,box-shadow .15s}',
+    '.ss-input:focus{border-color:#9932cc;box-shadow:0 0 0 3px rgba(153,50,204,.15)}',
+    '.ss-toggle{flex:0 0 auto;background:#f0e8fa;border:1.5px solid #d9c9f0;border-radius:10px;padding:0 14px;font-size:16px;cursor:pointer;color:#7a6a96}',
+    '.ss-toggle:hover{background:#e4d6f5}',
+    '.ss-hint{margin:-4px 0 14px;color:#6a5a86;font-size:13px;word-break:break-all}',
+    '.ss-remember{display:flex;align-items:center;justify-content:center;gap:6px;margin:0 0 16px;font-size:13px;color:#7a6a96;cursor:pointer}',
+    '.ss-remember input{margin:0}',
+    '.ss-tip{color:#7a6a96;font-size:12px}',
+    '.ss-btn{width:100%;padding:13px;border:none;border-radius:10px;background:#9932cc;color:#fff;font-size:15px;font-weight:600;cursor:pointer;transition:background .15s,transform .05s}',
+    '.ss-btn:hover:not(:disabled){background:#8327b3}',
+    '.ss-btn:active:not(:disabled){transform:translateY(1px)}',
+    '.ss-btn:disabled{opacity:.6;cursor:not-allowed}',
+    '.ss-error{margin:14px 0 0;color:#8b0000;font-size:14px;background:#fbeeee;border:1px solid #e8cccc;border-radius:8px;padding:8px;word-break:break-all}',
+    '.ss-foot{margin:18px 0 0;font-size:12px;color:#7a6a96;text-align:center}',
+    '.ss-foot a{display:inline-flex;align-items:center;gap:5px;color:#9932cc;font-weight:600;text-decoration:none}',
+    '.ss-foot a svg{fill:currentColor}',
+    '.ss-foot a:hover{text-decoration:underline}',
+    '.ss-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}',
+    '.ss-shake{animation:ss-shake .42s}',
+    '@keyframes ss-shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}',
+    '@media (prefers-reduced-motion:reduce){.ss-shake{animation:none}}'
+  ].join('\n');
+
+  function renderEncryptedHtml(meta, coreSrc, uiSrc) {
+    var logoHtml = meta.logo ? '<img class="ss-logo" src="' + escapeHtml(meta.logo) + '" alt="">' : '';
+    var hintHtml = meta.hint ? '<p class="ss-hint">提示：' + escapeHtml(meta.hint) + '</p>' : '';
+    var hasRemember = typeof meta.rememberDays === 'number';
+    var rememberLabel = hasRemember ? (meta.rememberDays === 0 ? '永久' : meta.rememberDays + ' 天') : '';
+    var rememberHtml = hasRemember
+      ? '<label class="ss-remember"><input type="checkbox" id="ss-remember"> 记住我（本机 ' + rememberLabel + '）<span class="ss-tip">· 公共设备勿勾选</span></label>'
+      : '';
+    return [
+      '<!DOCTYPE html><html lang="zh-CN"><head>',
+      '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
+      '<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">',
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'self\' data: blob:; img-src data: blob: http: https:; media-src data: blob: http: https:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; connect-src \'self\'; base-uri \'none\'; form-action \'self\'">',
+      '<title>该网页已由StaticShield加密保护</title><style>', CSS, '</style></head><body>',
+      '<main class="ss-wrap"><div id="ss-card" class="ss-card">',
+      logoHtml,
+      '<h1 class="ss-h1">该网页已加密保护</h1><p class="ss-sub">请输入密码以查看内容</p>',
+      '<div class="ss-inputrow">',
+      '<label for="ss-pwd" class="ss-sr-only">密码</label>',
+      '<input type="password" id="ss-pwd" class="ss-input" placeholder="请输入密码" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="ss-error">',
+      '<button id="ss-toggle" type="button" class="ss-toggle" aria-label="显示密码"></button>',
+      '</div>',
+      hintHtml, rememberHtml,
+      '<button id="ss-unlock" type="button" class="ss-btn">解锁</button>',
+      '<p id="ss-error" class="ss-error" role="alert" hidden></p>',
+      '<p class="ss-foot"><a href="https://github.com/wangshengithub/staticshield" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg> 由 StaticShield 加密保护</a>',
+      '</p>',
+      '</div></main>',
+      '<script>', safeForScript(coreSrc), '</' + 'script>',
+      '<script>window.SS_DATA = ' + safeJson(meta) + ';',
+      'window.SS_REMEMBER_DAYS = ' + (hasRemember ? meta.rememberDays : 0) + ';',
+      safeForScript(uiSrc), '</' + 'script></body></html>'
+    ].join('\n');
+  }
+
+  return { renderEncryptedHtml: renderEncryptedHtml, escapeHtml: escapeHtml };
+});
+
+/* === password (isomorphic) =============================================== */
+(function (root, factory) {
+  'use strict';
+  root.StaticShieldPassword = factory(root);
+})(_ss_root, function (root) {
+  'use strict';
+  var LOWER = 'abcdefghijklmnopqrstuvwxyz', UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', DIGITS = '0123456789', SYMBOLS = '!@#$%^&*-_=+?';
+
+  function randInt(max) {
+    if (max <= 0) return 0;
+    var u32 = new Uint32Array(1), range = 4294967296, limit = range - (range % max), x;
+    do { root.crypto.getRandomValues(u32); x = u32[0]; } while (x >= limit);
+    return x % max;
+  }
+  function generatePassword(length, opts) {
+    var n = parseInt(length, 10); if (isNaN(n)) n = 8; n = Math.max(1, n);
+    opts = opts || {};
+    var sets = [];
+    if (opts.lower !== false) sets.push(LOWER);
+    if (opts.upper !== false) sets.push(UPPER);
+    if (opts.digits !== false) sets.push(DIGITS);
+    if (opts.symbols) sets.push(SYMBOLS);
+    if (!sets.length) sets.push(LOWER);
+    var all = sets.join(''), chars = [], guaranteed = Math.min(sets.length, n);
+    for (var i = 0; i < guaranteed; i++) chars.push(sets[i].charAt(randInt(sets[i].length)));
+    for (var j = guaranteed; j < n; j++) chars.push(all.charAt(randInt(all.length)));
+    for (var k = chars.length - 1; k > 0; k--) { var r = randInt(k + 1), tmp = chars[k]; chars[k] = chars[r]; chars[r] = tmp; }
+    return chars.join('');
+  }
+
+  return { generatePassword: generatePassword };
+});
+
+/* === decrypt-ui (isomorphic; runs inside each encrypted product) ========== */
+(function () {
+  'use strict';
+  var C = window.StaticShieldCrypto, data = window.SS_DATA, REMEMBER_DAYS = window.SS_REMEMBER_DAYS || 0;
+  function $(id) { return document.getElementById(id); }
+  var card = $('ss-card'), pwdEl = $('ss-pwd'), errEl = $('ss-error'), unlockBtn = $('ss-unlock'), toggleBtn = $('ss-toggle'), rememberEl = $('ss-remember');
+  if (!C || !data || !card || !pwdEl || !unlockBtn) {
+    if (card) card.innerHTML = '<p style="color:#8b0000">加密运行时初始化失败，文件可能已损坏。</p>';
+    return;
+  }
+  if (!window.crypto || !window.crypto.subtle) {
+    card.innerHTML = '<p style="color:#8b0000">当前为非安全上下文（纯 HTTP），WebCrypto 不可用。请通过 HTTPS 或本地 file:// 打开本页面。</p>';
+    return;
+  }
+  function rememberKey() { return 'staticshield_rm_' + data.salt; }
+  function validIter(n) { return typeof n === 'number' && n >= 100000 && n <= 10000000 && Math.floor(n) === n; }
+  function showError(msg) {
+    errEl.textContent = msg; errEl.hidden = false;
+    card.classList.remove('ss-shake'); void card.offsetWidth; card.classList.add('ss-shake'); pwdEl.focus();
+  }
+  function clearError() { if (!errEl.hidden) errEl.hidden = true; }
+  function setLoading(on) { unlockBtn.disabled = on; unlockBtn.textContent = on ? '解锁中…' : '解锁'; }
+  function getHashPassword() { var h = location.hash || '', m = h.match(/[#&]pwd=([^&]*)/); return m ? decodeURIComponent(m[1]) : null; }
+  function clearHashIfNeeded() { if (location.hash && /pwd=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }
+  function replaceDocument(html) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    document.replaceChild(doc.documentElement, document.documentElement);
+    var scripts = document.querySelectorAll('script');
+    for (var i = 0; i < scripts.length; i++) {
+      var s = scripts[i], ns = document.createElement('script');
+      for (var a = 0; a < s.attributes.length; a++) ns.setAttribute(s.attributes[a].name, s.attributes[a].value);
+      if (s.src) ns.src = s.src; else ns.textContent = s.textContent;
+      s.parentNode.replaceChild(ns, s);
+    }
+  }
+  async function decryptWithPassword(password) {
+    if (!validIter(data.iter)) throw new Error('BAD_META');
+    var useSha512 = data.kdf === 'PBKDF2-SHA512';
+    var bits = await C.deriveBitsFromPassword(password, C.b64decode(data.salt), data.iter, useSha512);
+    var keys = await C.importKeys(bits);
+    return { bits: bits, html: await C.decryptWithKeys(data, keys.encKey, keys.macKey) };
+  }
+  async function decryptWithBits(bits) {
+    if (!validIter(data.iter)) throw new Error('BAD_META');
+    var keys = await C.importKeys(bits);
+    return C.decryptWithKeys(data, keys.encKey, keys.macKey);
+  }
+  async function unlock(password, remember) {
+    if (!password) { showError('请输入密码'); return; }
+    setLoading(true); clearError();
+    try {
+      var r = await decryptWithPassword(password);
+      if (remember && REMEMBER_DAYS >= 0) {
+        try { var exp = REMEMBER_DAYS === 0 ? 0 : Date.now() + REMEMBER_DAYS * 86400000; localStorage.setItem(rememberKey(), JSON.stringify({ bits: C.b64encode(r.bits), exp: exp })); } catch (e) {}
+      }
+      clearHashIfNeeded(); replaceDocument(r.html);
+    } catch (e) { showError('密码错误或文件已损坏'); } finally { setLoading(false); }
+  }
+  function tryRestoreBits() {
+    try {
+      var raw = localStorage.getItem(rememberKey()); if (!raw) return null;
+      var obj = JSON.parse(raw);
+      if (obj.exp !== 0 && Date.now() > obj.exp) { localStorage.removeItem(rememberKey()); return null; }
+      return C.b64decode(obj.bits);
+    } catch (e) { return null; }
+  }
+  var EYE_OPEN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  var EYE_CLOSED = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+  toggleBtn.innerHTML = EYE_OPEN;
+  toggleBtn.addEventListener('click', function () {
+    var show = pwdEl.type === 'password';
+    pwdEl.type = show ? 'text' : 'password';
+    toggleBtn.innerHTML = show ? EYE_CLOSED : EYE_OPEN;
+    toggleBtn.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+    pwdEl.focus();
+  });
+  function onSubmit() { unlock(pwdEl.value, rememberEl ? rememberEl.checked : false); }
+  unlockBtn.addEventListener('click', onSubmit);
+  pwdEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') onSubmit(); });
+  pwdEl.addEventListener('input', clearError);
+  (async function init() {
+    var hashPwd = getHashPassword();
+    if (hashPwd) {
+      setLoading(true);
+      try { var r = await decryptWithPassword(hashPwd); clearHashIfNeeded(); replaceDocument(r.html); return; }
+      catch (e) { setLoading(false); clearHashIfNeeded(); showError('链接密码无效，请手动输入'); pwdEl.focus(); return; }
+    }
+    var bits = tryRestoreBits();
+    if (bits) {
+      setLoading(true);
+      try { var html = await decryptWithBits(bits); replaceDocument(html); return; }
+      catch (e) { setLoading(false); try { localStorage.removeItem(rememberKey()); } catch (e2) {} }
+    }
+    pwdEl.focus();
+  })();
+})();
+
+/* === minimal ZIP reader/writer (STORE + deflate-raw via CompressionStream) */
+var CRC_TABLE = (function () {
+  var t = new Uint32Array(256);
+  for (var n = 0; n < 256; n++) {
+    var c = n;
+    for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(buf) {
+  var c = 0xFFFFFFFF;
+  for (var i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function u16(n) { return new Uint8Array([n & 0xff, (n >>> 8) & 0xff]); }
+function u32(n) { return new Uint8Array([n & 0xff, (n >>> 8) & 0xff, (n >>> 16) & 0xff, (n >>> 24) & 0xff]); }
+function concat(arrs) {
+  var total = 0; for (var i = 0; i < arrs.length; i++) total += arrs[i].length;
+  var out = new Uint8Array(total), off = 0;
+  for (var j = 0; j < arrs.length; j++) { out.set(arrs[j], off); off += arrs[j].length; }
+  return out;
+}
+async function deflateRawBrowser(data) {
+  try {
+    var cs = new CompressionStream('deflate-raw');
+    var stream = new Blob([data]).stream().pipeThrough(cs);
+    var buf = await new Response(stream).arrayBuffer();
+    return new Uint8Array(buf);
+  } catch (e) { return null; }
+}
+async function zipWriteBrowser(files) {
+  var locals = [], centrals = [], offset = 0;
+  for (var i = 0; i < files.length; i++) {
+    var nameBytes = new TextEncoder().encode(String(files[i].path));
+    var raw = files[i].data instanceof Uint8Array ? files[i].data : new TextEncoder().encode(String(files[i].data));
+    var crc = crc32(raw);
+    var comp = await deflateRawBrowser(raw);
+    var method, compData;
+    if (comp && comp.length < raw.length) { method = 8; compData = comp; }
+    else { method = 0; compData = raw; }
+    var local = concat([
+      u32(0x04034b50), u16(20), u16(0x0800), u16(method), u16(0), u16(0),
+      u32(crc), u32(compData.length), u32(raw.length), u16(nameBytes.length), u16(0),
+      nameBytes, compData
+    ]);
+    locals.push(local);
+    centrals.push(concat([
+      u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(method), u16(0), u16(0),
+      u32(crc), u32(compData.length), u32(raw.length), u16(nameBytes.length), u16(0),
+      u16(0), u16(0), u16(0), u16(0), u32(0), u32(offset), nameBytes
+    ]));
+    offset += local.length;
+  }
+  var centralBuf = concat(centrals);
+  var end = concat([
+    u32(0x06054b50), u16(0), u16(0), u16(files.length), u16(files.length),
+    u32(centralBuf.length), u32(offset), u16(0)
+  ]);
+  return concat(locals.concat([centralBuf, end]));
+}
+function zipReadBrowser(buf) {
+  var dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  var entries = [], p = 0;
+  while (p + 4 <= buf.length) {
+    var sig = dv.getUint32(p, true);
+    if (sig === 0x02014b50) break;
+    if (sig !== 0x04034b50) throw new Error('ZIP: bad signature at ' + p);
+    var method = dv.getUint16(p + 8, true);
+    var compSize = dv.getUint32(p + 18, true);
+    var rawSize = dv.getUint32(p + 22, true);
+    var nameLen = dv.getUint16(p + 26, true);
+    var extraLen = dv.getUint16(p + 28, true);
+    var nameStart = p + 30;
+    var dataStart = nameStart + nameLen + extraLen;
+    var name = new TextDecoder().decode(buf.subarray(nameStart, nameStart + nameLen));
+    entries.push({ name: name, method: method, compSize: compSize, rawSize: rawSize, dataStart: dataStart });
+    p = dataStart + compSize;
+  }
+  return entries;
+}
+
+/* === favicon / title helpers (no fs; operate on HTML string) ============= */
+var ALLOWED_ICON_EXT = ['png','jpg','jpeg','gif','webp','svg','ico','bmp'];
+function extractTitle(html) {
+  var m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
+  return m ? m[1].replace(/\s+/g, ' ').trim() : '';
+}
+function guessMime(name) {
+  var ext = (name.split('.').pop() || '').toLowerCase();
+  switch (ext) {
+    case 'png': return 'image/png';
+    case 'jpg': case 'jpeg': return 'image/jpeg';
+    case 'gif': return 'image/gif';
+    case 'webp': return 'image/webp';
+    case 'svg': return 'image/svg+xml';
+    case 'ico': return 'image/x-icon';
+    case 'bmp': return 'image/bmp';
+    default: return 'application/octet-stream';
+  }
+}
+function parseIconHrefs(html) {
+  var out = [], re = /<link\b[^>]*>/gi, m;
+  while ((m = re.exec(html))) {
+    var tag = m[0];
+    if (!/rel\s*=\s*["']?[^"'>]*\b(icon|shortcut\s+icon)\b/i.test(tag)) continue;
+    var hrefM = /href\s*=\s*["']([^"']+)["']/i.exec(tag);
+    if (hrefM) out.push(hrefM[1]);
+  }
+  return out;
+}
+
+/* === UI / glue ============================================================ */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  var modeSingle = $('wb-mode-single'), modeZip = $('wb-mode-zip'),
+      singleBox = $('wb-single-box'), zipBox = $('wb-zip-box'),
+      fileSingle = $('wb-file-single'), fileZip = $('wb-file-zip'),
+      filenameEl = $('wb-filename'),
+      pwd = $('wb-pwd'), toggle = $('wb-toggle'),
+      hint = $('wb-hint'), remember = $('wb-remember'),
+      sha512 = $('wb-sha512'), logoInput = $('wb-logo'),
+      btn = $('wb-encrypt'), errEl = $('wb-error'), okEl = $('wb-ok'), statsEl = $('wb-stats');
+  var pwdLen = $('wb-pwd-len'), genBtn = $('wb-genpwd');
+  var logoDataUri = '';
+
+  function curMode() { return modeZip.checked ? 'zip' : 'single'; }
+  function setMode() {
+    var m = curMode();
+    singleBox.hidden = (m !== 'single');
+    zipBox.hidden = (m !== 'zip');
+    fileSingle.value = ''; fileZip.value = '';
+    filenameEl.textContent = '';
+    clearMsg();
+  }
+  function pickedInfo() {
+    var inp = curMode() === 'single' ? fileSingle : fileZip;
+    var fs = inp.files; if (!fs || !fs.length) { filenameEl.textContent = ''; return; }
+    filenameEl.textContent = curMode() === 'single'
+      ? '已选择：' + fs[0].name
+      : '已选择：' + fs[0].name + '（' + (fs[0].size / 1024 / 1024).toFixed(2) + ' MB）';
+  }
+  modeSingle.addEventListener('change', setMode);
+  modeZip.addEventListener('change', setMode);
+  fileSingle.addEventListener('change', pickedInfo);
+  fileZip.addEventListener('change', pickedInfo);
+  logoInput.addEventListener('change', async function () {
+    if (logoInput.files && logoInput.files[0]) {
+      var f = logoInput.files[0];
+      logoDataUri = 'data:' + guessMime(f.name) + ';base64,' +
+        btoa(String.fromCharCode.apply(null, new Uint8Array(await f.arrayBuffer())));
+    }
+  });
+
+  var EYE_OPEN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  var EYE_CLOSED = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.45 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+  toggle.innerHTML = EYE_OPEN;
+  toggle.addEventListener('click', function () {
+    var show = pwd.type === 'password';
+    pwd.type = show ? 'text' : 'password';
+    toggle.innerHTML = show ? EYE_CLOSED : EYE_OPEN;
+    toggle.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+    pwd.focus();
+  });
+  genBtn.addEventListener('click', function () {
+    var P = window.StaticShieldPassword; if (!P) return err('密码生成模块未加载');
+    var n = parseInt(pwdLen.value, 10); if (isNaN(n) || n < 1) n = 12; if (n > 128) n = 128;
+    pwd.value = P.generatePassword(n);
+    pwd.type = 'text';
+    toggle.innerHTML = EYE_CLOSED;
+    toggle.setAttribute('aria-label', '隐藏密码');
+    clearMsg();
+    pwd.focus();
+  });
+
+  function err(msg) { errEl.textContent = msg; errEl.hidden = false; okEl.hidden = true; statsEl.hidden = true; }
+  function clearMsg() { errEl.hidden = true; okEl.hidden = true; statsEl.hidden = true; }
+  function setBusy(on) { btn.disabled = on; btn.textContent = on ? '加密中…' : '加密并下载'; }
+  function downloadBlob(name, blob) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a'); a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+  }
+  function bytesEqual(a, b) {
+    if (a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  var SKIP_EXTS = ['css','js','mjs','cjs','map'];
+
+  async function buildProductHtml(html, opts) {
+    var C = window.StaticShieldCrypto, R = window.StaticShieldRender;
+    var meta = await C.encryptHtml(html, opts.password, { useSha512: opts.useSha512 });
+    meta.hint = opts.hint || '';
+    meta.title = extractTitle(html) || '';
+    if (opts.logo) meta.logo = opts.logo;
+    else {
+      var hrefs = parseIconHrefs(html);
+      var found = '';
+      for (var i = 0; i < hrefs.length; i++) {
+        if (/^data:/i.test(hrefs[i])) { found = hrefs[i]; break; }
+        if (/^https?:\/\//i.test(hrefs[i])) continue;
+        var rel = hrefs[i].split('?')[0].split('#')[0];
+        var ext = (rel.split('.').pop() || '').toLowerCase();
+        if (ALLOWED_ICON_EXT.indexOf(ext) >= 0 && opts.files) {
+          var found2 = lookupAsset(opts.files, hrefs[i]);
+          if (found2) {
+            var b = found2.data instanceof Uint8Array ? found2.data : new TextEncoder().encode(String(found2.data));
+            if (b.length <= 512 * 1024) {
+              found = 'data:' + guessMime(found2.name) + ';base64,' + btoa(String.fromCharCode.apply(null, b));
+              break;
+            }
+          }
+        }
+      }
+      meta.logo = found;
+    }
+    if (typeof opts.rememberDays === 'number' && opts.rememberDays >= 0) meta.rememberDays = opts.rememberDays;
+    return R.renderEncryptedHtml(meta, CORE_SRC, UI_SRC);
+  }
+
+  var CORE_SRC = (function () {
+    var scripts = document.querySelectorAll('script');
+    for (var i = 0; i < scripts.length; i++) {
+      var t = scripts[i].textContent;
+      // 从 'var _ss_root' 开始截取，包含 root 解析（crypto-core 块要用）
+      var idx = t.indexOf('var _ss_root');
+      if (idx >= 0) {
+        var end = t.indexOf('/* === render', idx);
+        if (end > idx) return t.slice(idx, end);
+      }
+    }
+    return '';
+  })();
+  var UI_SRC = (function () {
+    var scripts = document.querySelectorAll('script');
+    for (var i = 0; i < scripts.length; i++) {
+      var t = scripts[i].textContent;
+      var idx = t.indexOf('/* === decrypt-ui');
+      if (idx >= 0) {
+        var end = t.indexOf('/* === minimal ZIP', idx);
+        if (end > idx) return t.slice(idx, end);
+      }
+    }
+    return '';
+  })();
+
+  function lookupAsset(files, href) {
+    href = String(href || '').split('?')[0].split('#')[0];
+    if (!href) return null;
+    var norm = href.replace(/^\.\//, '').replace(/^\/+/, '');
+    var parts = norm.split('/');
+    for (var i = parts.length; i > 0; i--) {
+      var cand = parts.slice(parts.length - i).join('/');
+      for (var j = 0; j < files.length; j++) {
+        var fp = files[j].path;
+        if (fp === cand || fp.endsWith('/' + cand) || fp === './' + cand) {
+          if (bytesEqual(new TextEncoder().encode(cand), new TextEncoder().encode(fp))) return files[j];
+          if (fp.endsWith('/' + cand)) return files[j];
+        }
+      }
+    }
+    return null;
+  }
+
+  async function ensureCrypto() {
+    if (!window.crypto || !window.crypto.subtle) {
+      throw new Error('WebCrypto 不可用。请通过 HTTPS 或 file:// 打开本页面，或使用现代浏览器。');
+    }
+  }
+
+  btn.addEventListener('click', async function () {
+    console.log('[SS] click handler start');
+    clearMsg();
+    try { await ensureCrypto(); console.log('[SS] crypto ok'); }
+    catch (e) { console.error('[SS] crypto fail', e); return err(e.message); }
+
+    var password = pwd.value;
+    if (!password) return err('请输入密码');
+
+    var rv = remember.value.trim();
+    var rd = null;
+    if (rv !== '') {
+      rd = parseInt(rv, 10);
+      if (isNaN(rd) || rd < 0 || String(rd) !== rv) return err('记住我天数需为非负整数（留空表示不启用）');
+    }
+
+    var opts = {
+      password: password,
+      useSha512: sha512.checked,
+      hint: hint.value,
+      logo: logoDataUri
+    };
+    if (rd !== null) opts.rememberDays = rd;
+
+    setBusy(true);
+    try {
+      console.log('[SS] mode=', curMode());
+      if (curMode() === 'single') {
+        if (!fileSingle.files || !fileSingle.files.length) return err('请先选择 HTML 文件');
+        var f = fileSingle.files[0];
+        console.log('[SS] reading file:', f.name, f.size, 'bytes');
+        var html = await f.text();
+        console.log('[SS] html length:', html.length, 'first 80:', html.slice(0, 80));
+        console.log('[SS] encrypting (PBKDF2 1M iter, this may take a few seconds)...');
+        var product = await buildProductHtml(html, opts);
+        console.log('[SS] product length:', product.length);
+        var name = f.name.replace(/\.html?$/i, '') + '.encrypted.html';
+        downloadBlob(name, new Blob([product], { type: 'text/html;charset=utf-8' }));
+        okEl.textContent = '✓ 加密完成，已下载：' + name + '（产物 ' + Math.round(product.length / 1024) + ' KB）';
+        okEl.hidden = false;
+        statsEl.textContent = '单文件加密完成'; statsEl.hidden = false;
+        console.log('[SS] done');
+      } else {
+        if (!fileZip.files || !fileZip.files.length) return err('请先选择 zip 文件');
+        var zf = fileZip.files[0];
+        var zipBuf = new Uint8Array(await zf.arrayBuffer());
+        var entries = zipReadBrowser(zipBuf);
+        var files = [];
+        for (var i = 0; i < entries.length; i++) {
+          var e = entries[i];
+          var name = e.name.replace(/\\/g, '/');
+          if (name.endsWith('/') || e.rawSize === 0 && e.compSize === 0) continue;
+          var data = zipBuf.subarray(e.dataStart, e.dataStart + e.compSize);
+          if (e.method === 8) {
+            try {
+              var ds = new DecompressionStream('deflate-raw');
+              var s = new Blob([data]).stream().pipeThrough(ds);
+              data = new Uint8Array(await new Response(s).arrayBuffer());
+            } catch (ex) { return err('zip 内文件解压失败（仅支持 deflate-raw 压缩或 STORE）：' + name); }
+          }
+          files.push({ path: name, name: name.split('/').pop(), data: data });
+        }
+        if (!files.length) return err('zip 内未找到任何文件');
+        var htmlEntries = files.filter(function (x) { return /\.html?$/i.test(x.path); });
+        if (!htmlEntries.length) return err('zip 内未找到 HTML 文件');
+        var zipBaseName = zf.name.replace(/\.zip$/i, '').replace(/[\\/]/g, '_');
+        var outPages = [], outAssets = [];
+        var agg = { css: 0, js: 0, img: 0, icon: 0, import: 0 };
+        var productOpts = Object.assign({}, opts, { files: files });
+        for (var hi = 0; hi < htmlEntries.length; hi++) {
+          var he = htmlEntries[hi];
+          var html = new TextDecoder().decode(he.data);
+          console.log('[SS] encrypting', he.path, '(' + html.length + ' bytes)...');
+          var product = await buildProductHtml(html, productOpts);
+          var outPath = he.path.replace(/\.html?$/i, '.encrypted.html');
+          outPages.push({ path: outPath, data: new TextEncoder().encode(product) });
+        }
+        for (var fi = 0; fi < files.length; fi++) {
+          var f2 = files[fi];
+          if (/\.html?$/i.test(f2.path)) continue;
+          var ext = (f2.name.split('.').pop() || '').toLowerCase();
+          if (SKIP_EXTS.indexOf(ext) >= 0) continue;
+          outAssets.push({ path: f2.path, data: f2.data });
+        }
+        var outFiles = outPages.concat(outAssets);
+        console.log('[SS] writing zip,', outFiles.length, 'entries');
+        var zipOut = await zipWriteBrowser(outFiles);
+        downloadBlob(zipBaseName + '-encrypted.zip', new Blob([zipOut], { type: 'application/zip' }));
+        okEl.textContent = '✓ 批量加密完成：' + outPages.length + ' 页 / ' + outAssets.length + ' 个保留资源，已下载 zip';
+        okEl.hidden = false;
+        statsEl.textContent = '产物：' + Math.round(zipOut.length / 1024) + ' KB';
+        statsEl.hidden = false;
+        console.log('[SS] zip done,', zipOut.length, 'bytes');
+      }
+    } catch (e) {
+      console.error('[SS] error:', e);
+      err('加密失败：' + (e && e.message ? e.message : e));
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  setMode();
+})();
+</script>
+<script>
+/* SS loader: 从上面的 <script type="text/plain" id="ss-main"> 读出 JS 源码并执行 */
+(function () {
+  var s = document.getElementById('ss-main');
+  if (!s) { console.error('[SS] main script block missing'); return; }
+  try { new Function(s.textContent)(); }
+  catch (e) { console.error('[SS] main load error:', e); }
+})();
+</script>
+</body>
+</html>
