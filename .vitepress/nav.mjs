@@ -58,6 +58,7 @@ export default [
         { text: 'Pixiv代理', link: '/apps/i.pximg/index.html', target: '_self', },
         { text: 'HTML混淆', link: '/web-tools/htmlencrypt.html', target: '_self', },
         { text: 'Github仓库探索器', link: '/apps/github-repo-explorer/index.html', target: '_self', },
+        { text: 'Exif', link: '/Exif/index.html', target: '_self', },
 
         { text: '旋律生成器', link: '/web-tools/melody.html', target: '_self', },
         { text: '时钟', link: '/web-tools/clock.html', target: '_self', },
