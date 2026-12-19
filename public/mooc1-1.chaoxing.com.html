@@ -278,10 +278,10 @@
   <header>
     <div class="eyebrow">本地运行 · 内容不会上传 · 多 iframe 版</div>
     <h1>daan → 自动填答脚本生成器</h1>
-    <p class="subtitle">粘贴 <code>daan.txt</code> 全文，自动解析题目与答案，并生成可直接粘贴到浏览器 Console 的完整脚本。支持新版单选/多选/判断/简答与旧版判断/填空格式。</p>
+    <p class="subtitle">粘贴 <code>daan.txt</code> 全文，自动解析题目与答案，并生成可直接粘贴到浏览器 Console 的完整脚本。支持整卷预览、学生学习页/章节测试、作业作答页面，以及单选/多选/判断/填空/简答题型。</p>
     <div class="feature-note">
       <strong>多章节测试页面：</strong>
-      <span>已适配「学生学习页面」一页挂多个章节测试 iframe。脚本会扫描全部题目窗口，只填写答案命中且可作答的测试，跳过未匹配或已批阅只读的测试；多个测试命中时分别填写并各自触发「暂时保存」。题干和选项支持近似匹配容差；并内置从 OCS 提取的 <code>font-cxsecret</code> 字体解密逻辑，可自动还原加密选项文字。</span>
+      <span>已适配「学生学习页面」一页挂多个章节测试 iframe，以及「作业作答」页面（h3.mark_name / stem_answer / answerBg，saveWork 暂存）。脚本会扫描全部题目窗口，只填写答案命中且可作答的测试，跳过未匹配或已批阅只读的测试；多个命中时分别填写并各自触发「暂时保存」。题干和选项支持近似匹配容差；并内置从 OCS 提取的 <code>font-cxsecret</code> 字体解密逻辑，可自动还原加密选项文字。</span>
     </div>
   </header>
 
@@ -340,13 +340,13 @@
     </div>
     <div class="copy-row">
       <button id="copyParserBtn" class="primary" type="button">复制页面解析脚本</button>
-      <p class="copy-hint">在学生学习页面按 F12 → Console 粘贴执行：自动解密 font-cxsecret、解析当前页面题干/选项/已作答项，并弹出可手动复制文本的面板。</p>
+      <p class="copy-hint">在学生学习页面或作业作答页面按 F12 → Console 粘贴执行：自动解密 font-cxsecret、解析当前页面题干/选项/已作答项，并弹出可手动复制文本的面板。</p>
     </div>
   </section>
 
   <div class="footnote">
     <span>解析、生成均在当前浏览器本地完成，刷新页面不会保存输入内容。</span>
-    <span>兼容旧版预览页、新版学生学习页、多 iframe、近似容差匹配与 OCS 字体解密。</span>
+    <span>兼容整卷预览、学生学习页/多 iframe、作业作答、近似容差匹配与 OCS 字体解密。</span>
   </div>
 </div>
 
@@ -355,12 +355,13 @@
  * 生成时间：__BUILD__
  * 题目来源：__SOURCE__（__TOTAL__ 题：__SUMMARY__）
  *
- * 用法：打开「整卷预览」或「学生学习页面 → 章节测试」→ F12 → Console → 整段粘贴 → 回车
+ * 用法：打开「整卷预览」「学生学习页面 → 章节测试」或「作业作答」→ F12 → Console → 整段粘贴 → 回车
  *      （Chrome 首次粘贴若提示，先输入 allow pasting 回车）
  *      外层学生学习页面会自动递归定位题目所在的 work iframe
  *
  * 旧预览页：questionLi / saveSingleSelect / answerEditor / save_<dataid>
  * 新学习页：singleQuesId / Zy_ulTop（随机选项）/ UEditor #answer<qid> / noSubmit 整卷暂存
+ * 作业作答页：questionLi.singleQuesId / h3.mark_name / stem_answer.answerBg / saveWork 作业暂存
  *
  * 单选/多选/判断：派发 pointer/mouse 事件 → 页面 saveSingleSelect() → 临时保存
  * 填空/简答：点进编辑框 → 等 UEditor 就绪 → 写入 → 点该题「保存」按钮 → 等响应
@@ -394,7 +395,7 @@
     // 填空题/简答题填完后是否保存（旧预览页逐题保存；新学生学习页整卷暂存）
     saveBlanks: true,
 
-    // 新学生学习页：全部题目填完后是否自动点「暂时保存」
+    // 新学生学习页/作业作答页：全部填完后是否自动点「暂时保存」
     saveWork: true,
 
     autoRun: true,
@@ -440,7 +441,10 @@
   // ---------- 定位承载题目的窗口（兼容顶层「学生学习页面」里的多层 iframe） ----------
   function kindOfDoc(doc) {
     try {
-      if (doc.querySelector('div.singleQuesId')) return 'work';
+      if (doc.querySelector('div.singleQuesId')) {
+        if (doc.querySelector('h3.mark_name') && doc.querySelector('#submitForm, #questionIds')) return 'homework';
+        return 'work';
+      }
       if (doc.querySelector('div.questionLi')) return 'preview';
     } catch (e) {}
     return '';
@@ -460,12 +464,15 @@
         if (kind === 'work') {
           var h = doc.querySelector('.ceyan_name h3') || doc.querySelector('.newTestTitle .TestTitle_name');
           if (h) title = String(h.textContent || '').replace(/\s+/g, ' ').trim();
+        } else if (kind === 'homework') {
+          var wh = doc.querySelector('.mark_title');
+          if (wh) title = String(wh.textContent || '').replace(/\s+/g, ' ').trim();
         }
       } catch (e) {}
       if (!title) {
         try { title = String(doc.title || '').trim(); } catch (e) {}
       }
-      if (!title) title = kind === 'work' ? '章节测试' : '整卷预览';
+      if (!title) title = kind === 'work' ? '章节测试' : (kind === 'homework' ? '作业作答' : '整卷预览');
       out.push({ win: win, doc: doc, kind: kind, title: title });
       return;
     }
@@ -891,7 +898,7 @@ self.onmessage=function(e){
   }
 
   async function decryptCxFontForRoot(root) {
-    if (!root || root.kind !== 'work') return { skipped: true, reason: 'not-work' };
+    if (!root || (root.kind !== 'work' && root.kind !== 'homework')) return { skipped: true, reason: 'not-work' };
     var doc = root.doc;
     var W = root.win || HOST_WIN;
     var targets = getCxSecretTargets(doc);
@@ -955,7 +962,7 @@ self.onmessage=function(e){
     var out = [];
     for (var i = 0; i < roots.length; i++) {
       var root = roots[i];
-      if (root.kind !== 'work') continue;
+      if (root.kind !== 'work' && root.kind !== 'homework') continue;
       try {
         var res = await decryptCxFontForRoot(root);
         out.push({ title: root.title, result: res });
@@ -1082,7 +1089,11 @@ self.onmessage=function(e){
     if (!stem) return { ok: false, why: '题干为空' };
     var exact = ANSWER_INDEX[type + '|' + stem];
     if (exact && exact.entries.length) {
-      if (exact.conflict) return { ok: false, why: '答案冲突（同题干存在不同答案）' };
+      if (exact.conflict) {
+        var resolvedExact = resolveConflictingEntry(exact.entries, q);
+        if (resolvedExact) return { ok: true, entry: resolvedExact, score: 1, exact: true };
+        return { ok: false, why: '答案冲突（同题干存在不同答案）' };
+      }
       return { ok: true, entry: exact.entries[0], score: 1, exact: true };
     }
 
@@ -1104,7 +1115,11 @@ self.onmessage=function(e){
       && !sameAnswer(top.group.entries[0], scored[1].group.entries[0])) {
       return { ok: false, why: '无答案（题干近似候选不唯一）' };
     }
-    if (top.group.conflict) return { ok: false, why: '答案冲突（同题干存在不同答案）' };
+    if (top.group.conflict) {
+      var resolvedFuzzy = resolveConflictingEntry(top.group.entries, q);
+      if (resolvedFuzzy) return { ok: true, entry: resolvedFuzzy, score: top.score, exact: false };
+      return { ok: false, why: '答案冲突（同题干存在不同答案）' };
+    }
     return { ok: true, entry: top.group.entries[0], score: top.score, exact: false };
   }
 
@@ -1216,13 +1231,49 @@ self.onmessage=function(e){
     }).filter(function (q) { return q.no > 0; });
   }
 
+  var HOMEWORK_TYPE_NAMES = { '0': '单选题', '1': '多选题', '2': '填空题', '3': '判断题', '4': '简答题' };
+
+  function collectHomework() {
+    return [].slice.call(ROOT_DOC.querySelectorAll('div.singleQuesId')).map(function (div) {
+      var qid = div.getAttribute('data') || (div.id || '').replace('question', '');
+      var typeEl = ROOT_DOC.getElementById('answertype' + qid);
+      var type = typeEl ? typeEl.value : '';
+      var stemEl = div.querySelector('h3.mark_name') || div.querySelector('h3');
+      var no = 0;
+      var stem = '';
+      var typeName = String(div.getAttribute('typename') || '').trim();
+      if (stemEl) {
+        var labelEl = stemEl.querySelector('.colorShallow');
+        if (!typeName && labelEl) typeName = String(labelEl.textContent || '').replace(/[()（）\s]/g, '');
+        var clone = stemEl.cloneNode(true);
+        var labels = clone.querySelectorAll('.colorShallow');
+        for (var i = 0; i < labels.length; i++) {
+          if (labels[i].parentNode) labels[i].parentNode.removeChild(labels[i]);
+        }
+        stem = clone.textContent.replace(/\s+/g, ' ').trim();
+        var numMatch = stem.match(/^\s*(\d+)[.．、]\s*/);
+        if (numMatch) {
+          no = parseInt(numMatch[1], 10);
+          stem = stem.slice(numMatch[0].length);
+        }
+        stem = stem.replace(/^\s*【[^】]+】\s*/, '').trim();
+      }
+      if (!typeName) typeName = HOMEWORK_TYPE_NAMES[type] || '';
+      if (!no && stemEl) {
+        var n2 = stemEl.textContent.match(/^\s*(\d+)[.．、]/);
+        if (n2) no = parseInt(n2[1], 10);
+      }
+      return { div: div, qid: qid, no: no, type: type, typeName: typeName, stem: stem };
+    }).filter(function (q) { return q.no > 0; });
+  }
+
   function collect() {
     var roots = resolveRoots();
     var out = [];
     for (var i = 0; i < roots.length; i++) {
       var root = roots[i];
       useRoot(root);
-      var qs = root.kind === 'work' ? collectWork() : collectPreview();
+      var qs = root.kind === 'work' ? collectWork() : (root.kind === 'homework' ? collectHomework() : collectPreview());
       for (var j = 0; j < qs.length; j++) {
         qs[j].root = root;
         out.push(qs[j]);
@@ -1532,6 +1583,184 @@ self.onmessage=function(e){
     return { ok: true, value: entry.t === 'J' ? String(entry.a).trim() : wantedLetters(entry.a).join('') };
   }
 
+  // ================= 作业作答页（questionLi + stem_answer / answerBg） =================
+  function homeworkOptionsOf(q) {
+    var boxes = [].slice.call(q.div.querySelectorAll('.stem_answer .answerBg'));
+    return boxes.map(function (box) {
+      var span = box.querySelector('.num_option_dx, .num_option');
+      var content = box.querySelector('.answer_p');
+      return {
+        box: box,
+        span: span,
+        data: span ? String(span.getAttribute('data') || '') : '',
+        text: String(content ? content.textContent : box.textContent).replace(/\s+/g, ' ').trim(),
+      };
+    }).filter(function (o) { return !!o.span; });
+  }
+
+  function forceHomeworkChoice(q, options, desired, multiple) {
+    var cls = multiple ? 'check_answer_dx' : 'check_answer';
+    for (var i = 0; i < options.length; i++) {
+      var o = options[i];
+      o.span.classList.remove('check_answer');
+      o.span.classList.remove('check_answer_dx');
+      if (desired[i]) o.span.classList.add(cls);
+      o.box.setAttribute('aria-checked', desired[i] ? 'true' : 'false');
+      o.box.setAttribute('aria-pressed', desired[i] ? 'true' : 'false');
+    }
+    var hidden = ROOT_DOC.getElementById('answer' + q.qid);
+    if (hidden) {
+      var vals = [];
+      for (var j = 0; j < options.length; j++) {
+        if (desired[j]) vals.push(options[j].data);
+      }
+      var value = vals.join('');
+      if (multiple) {
+        var randomEl = ROOT_DOC.getElementById('randomOptions');
+        var random = !!(randomEl && String(randomEl.value).toLowerCase() === 'true');
+        if (random) {
+          value = (typeof ROOT_WIN.sortMultiAnswer === 'function')
+            ? ROOT_WIN.sortMultiAnswer(value)
+            : value.split('').sort().join('');
+        }
+      }
+      hidden.value = value;
+    }
+  }
+
+  function selectHomeworkOptions(q, options, desired, multiple, useClick) {
+    var cls = multiple ? 'check_answer_dx' : 'check_answer';
+    if (useClick) {
+      if (multiple) {
+        for (var i = 0; i < options.length; i++) {
+          var cur = options[i].span.classList.contains(cls);
+          if (cur !== !!desired[i]) simulateClick(options[i].box);
+        }
+      } else {
+        var idx = desired.indexOf(true);
+        if (idx >= 0) {
+          var target = options[idx];
+          if (target.span.classList.contains(cls)) {
+            for (var j = 0; j < options.length; j++) {
+              if (j !== idx && options[j].span.classList.contains(cls)) simulateClick(options[j].box);
+            }
+          } else {
+            simulateClick(target.box);
+          }
+        }
+      }
+    }
+    var matched = options.every(function (o, i) {
+      return o.span.classList.contains(cls) === !!desired[i];
+    });
+    if (!matched) {
+      forceHomeworkChoice(q, options, desired, multiple);
+      matched = options.every(function (o, i) {
+        return o.span.classList.contains(cls) === !!desired[i];
+      });
+    }
+    return matched;
+  }
+
+  function fillHomeworkChoice(q, entry, useClick) {
+    var options = homeworkOptionsOf(q);
+    if (!options.length) return { ok: false, why: '页面没有选项' };
+    var optionNorms = options.map(function (o) { return normalizeStem(o.text); });
+    var desired = options.map(function () { return false; });
+
+    if (entry.t === 'J') {
+      var want = String(entry.a).trim();
+      if (want !== '对' && want !== '错') return { ok: false, why: '答案不是「对/错」：' + want };
+      var data = want === '对' ? 'true' : 'false';
+      var wantNorm = normalizeStem(want);
+      for (var i = 0; i < options.length; i++) {
+        if (options[i].data === data || optionNorms[i] === wantNorm) desired[i] = true;
+      }
+      if (desired.indexOf(true) < 0) return { ok: false, why: '页面缺少选项「' + want + '」' };
+    } else {
+      var letters = wantedLetters(entry.a);
+      if (!letters.length) return { ok: false, why: '答案不是选项字母：' + entry.a };
+      if (entry.o && Object.keys(entry.o).length) {
+        var claimed = options.map(function () { return false; });
+        for (var k = 0; k < letters.length; k++) {
+          var text = entry.o[letters[k]];
+          if (text == null) return { ok: false, why: '答案缺少选项 ' + letters[k] + ' 的文本' };
+          var targetText = normalizeStem(text);
+          var found = -1;
+          for (var m = 0; m < options.length; m++) {
+            if (!claimed[m] && optionNorms[m] === targetText) { found = m; break; }
+          }
+          if (found < 0 && targetText.length >= 4) {
+            var threshold = targetText.length >= 8
+              ? (CONFIG.optionThreshold != null ? CONFIG.optionThreshold : 0.82)
+              : 0.75;
+            found = pickFuzzyOption(targetText, optionNorms, claimed,
+              threshold, CONFIG.optionMargin != null ? CONFIG.optionMargin : 0.05);
+          }
+          if (found < 0) {
+            return { ok: false, why: '页面缺少选项文本（或相似度不足）：' + text };
+          }
+          claimed[found] = true;
+          desired[found] = true;
+        }
+      } else {
+        for (var n = 0; n < options.length; n++) {
+          var key = String(options[n].span.textContent || '').trim().toUpperCase();
+          if (!/^[A-Z]$/.test(key)) key = options[n].data.toUpperCase();
+          if (letters.indexOf(key) >= 0) desired[n] = true;
+        }
+        for (var p = 0; p < letters.length; p++) {
+          var exists = options.some(function (o, idx) {
+            var key = String(o.span.textContent || '').trim().toUpperCase();
+            if (!/^[A-Z]$/.test(key)) key = o.data.toUpperCase();
+            return key === letters[p];
+          });
+          if (!exists) return { ok: false, why: '页面缺少选项 ' + letters[p] };
+        }
+      }
+    }
+
+    var multiple = entry.t === 'M';
+    if (!selectHomeworkOptions(q, options, desired, multiple, useClick)) {
+      return { ok: false, why: '选项状态与答案不一致' };
+    }
+    return { ok: true, value: entry.t === 'J' ? String(entry.a).trim() : wantedLetters(entry.a).join('') };
+  }
+
+  function pageOptionTextsOf(q) {
+    try {
+      if (ROOT_KIND === 'work') return workOptionsOf(q).map(function (o) { return normalizeStem(o.text); }).filter(Boolean);
+      if (ROOT_KIND === 'homework') return homeworkOptionsOf(q).map(function (o) { return normalizeStem(o.text); }).filter(Boolean);
+    } catch (e) {}
+    return [];
+  }
+
+  function resolveConflictingEntry(entries, q) {
+    if (!entries || entries.length <= 1) return entries && entries[0];
+    var pageTexts = pageOptionTextsOf(q);
+    if (!pageTexts.length) return null;
+    var scored = entries.map(function (entry) {
+      var opts = entry.o || {};
+      var optTexts = Object.keys(opts).map(function (k) { return normalizeStem(opts[k] || ''); }).filter(Boolean);
+      if (!optTexts.length) return { entry: entry, score: -1 };
+      var total = 0;
+      for (var i = 0; i < optTexts.length; i++) {
+        var best = 0;
+        for (var j = 0; j < pageTexts.length; j++) {
+          var s = similarityRatio(optTexts[i], pageTexts[j]);
+          if (s > best) best = s;
+        }
+        total += best;
+      }
+      return { entry: entry, score: total / optTexts.length };
+    }).filter(function (s) { return s.score >= 0; }).sort(function (a, b) { return b.score - a.score; });
+    var top = scored[0];
+    if (!top || top.score < 0.7) return null;
+    var other = scored.find(function (s) { return !sameAnswer(s.entry, top.entry); });
+    if (other && top.score - other.score < 0.08) return null;
+    return top.entry;
+  }
+
   async function fillWorkText(q, textValue, useClick) {
     var text = String(textValue == null ? '' : textValue).trim();
     if (!text) return { ok: false, why: '文本答案为空' };
@@ -1699,7 +1928,7 @@ self.onmessage=function(e){
       }
     }
 
-    log('脚本特性：多 iframe 扫描 / 题干与选项近似容差 / OCS font-cxsecret 字体解密');
+    log('脚本特性：多 iframe 扫描 / 章节测试 + 作业作答 / 近似容差 / OCS font-cxsecret 字体解密');
 
     var useClick = CONFIG.mode === 'click';
     var groups = [];
@@ -1709,7 +1938,7 @@ self.onmessage=function(e){
     for (var r = 0; r < roots.length; r++) {
       var root = roots[r];
       useRoot(root);
-      var qs = root.kind === 'work' ? collectWork() : collectPreview();
+      var qs = root.kind === 'work' ? collectWork() : (root.kind === 'homework' ? collectHomework() : collectPreview());
       var items = [];
       var matchedCount = 0;
       for (var qi = 0; qi < qs.length; qi++) {
@@ -1764,7 +1993,15 @@ self.onmessage=function(e){
         row.答案题号 = a.n;
         row.匹配 = match.exact ? '精确' : '近似 ' + Math.round((match.score || 0) * 100) + '%';
 
-        if (group.root.kind === 'work') {
+        if (group.root.kind === 'homework') {
+          if (a.t === 'J' || a.t === 'S' || a.t === 'M') {
+            res = fillHomeworkChoice(question, a, useClick);
+            row.填入 = a.t === 'J' ? a.a : wantedLetters(a.a).join('');
+            row.保存 = useClick ? '随作业暂存' : '-';
+          } else {
+            res = { ok: false, why: '作业作答页暂未适配该题型 ' + a.t };
+          }
+        } else if (group.root.kind === 'work') {
           if (a.t === 'J' || a.t === 'S' || a.t === 'M') {
             res = fillWorkChoice(question, a, useClick);
             row.填入 = a.t === 'J' ? a.a : wantedLetters(a.a).join('');
@@ -1827,10 +2064,23 @@ self.onmessage=function(e){
     if (useClick && CONFIG.saveWork) {
       for (var s = 0; s < activeGroups.length; s++) {
         var wg = activeGroups[s];
-        if (wg.root.kind !== 'work') continue;
+        if (wg.root.kind !== 'work' && wg.root.kind !== 'homework') continue;
         useRoot(wg.root);
         if (wg.failed) {
-          warn('「' + wg.root.title + '」存在未完成题目，未自动触发整卷暂存；请修正后再点「暂时保存 / 提交」。');
+          warn('「' + wg.root.title + '」存在未完成题目，未自动触发暂存；请修正后再点「暂时保存 / 提交」。');
+        } else if (wg.root.kind === 'homework') {
+          if (typeof wg.root.win.saveWork === 'function') {
+            log('「' + wg.root.title + '」全部完成，正在触发作业「暂时保存」…');
+            try { wg.root.win.saveWork(); } catch (e) { warn('「' + wg.root.title + '」触发作业暂时保存失败：' + e.message); }
+          } else {
+            var hwBtn = wg.root.doc.querySelector('a[onclick*="saveWork"], .btnSave, .fl[onclick*="saveWork"]');
+            if (hwBtn) {
+              simulateClick(hwBtn);
+              log('「' + wg.root.title + '」已点击「暂时保存」');
+            } else {
+              warn('「' + wg.root.title + '」缺少暂时保存入口，请手动点击「暂时保存」。');
+            }
+          }
         } else if (typeof wg.root.win.noSubmit === 'function') {
           log('「' + wg.root.title + '」全部完成，正在触发「暂时保存」…');
           try { wg.root.win.noSubmit(); } catch (e) { warn('「' + wg.root.title + '」触发暂时保存失败：' + e.message); }
@@ -1887,7 +2137,7 @@ self.onmessage=function(e){
     for (var r = 0; r < roots.length; r++) {
       var root = roots[r];
       useRoot(root);
-      var qs = root.kind === 'work' ? collectWork() : collectPreview();
+      var qs = root.kind === 'work' ? collectWork() : (root.kind === 'homework' ? collectHomework() : collectPreview());
       var hasMatch = qs.some(function (q) {
         q.root = root;
         return matchAnswer(q).ok;
@@ -1911,6 +2161,27 @@ self.onmessage=function(e){
           }
         } catch (e) {}
         warn('「' + root.title + '」缺少暂时保存入口');
+        fail++;
+        continue;
+      }
+
+      if (root.kind === 'homework') {
+        try {
+          if (typeof root.win.saveWork === 'function') {
+            root.win.saveWork();
+            log('「' + root.title + '」已触发作业「暂时保存」');
+            n++;
+            continue;
+          }
+          var hwBtn = root.doc.querySelector('a[onclick*="saveWork"], .btnSave');
+          if (hwBtn) {
+            simulateClick(hwBtn);
+            log('「' + root.title + '」已点击作业「暂时保存」');
+            n++;
+            continue;
+          }
+        } catch (e) {}
+        warn('「' + root.title + '」缺少作业暂时保存入口');
         fail++;
         continue;
       }
@@ -1941,7 +2212,7 @@ self.onmessage=function(e){
     for (var r = 0; r < roots.length; r++) {
       var root = roots[r];
       useRoot(root);
-      var qs = root.kind === 'work' ? collectWork() : collectPreview();
+      var qs = root.kind === 'work' ? collectWork() : (root.kind === 'homework' ? collectHomework() : collectPreview());
       for (var i = 0; i < qs.length; i++) {
         var q = qs[i];
         q.root = root;
@@ -2044,7 +2315,10 @@ self.onmessage=function(e){
   // ---------- 定位所有题目窗口（兼容多层 iframe 与一页多个测试） ----------
   function kindOfDoc(doc) {
     try {
-      if (doc.querySelector('div.singleQuesId')) return 'work';
+      if (doc.querySelector('div.singleQuesId')) {
+        if (doc.querySelector('h3.mark_name') && doc.querySelector('#submitForm, #questionIds')) return 'homework';
+        return 'work';
+      }
       if (doc.querySelector('div.questionLi')) return 'preview';
     } catch (e) {}
     return '';
@@ -2064,12 +2338,15 @@ self.onmessage=function(e){
         if (kind === 'work') {
           var h = doc.querySelector('.ceyan_name h3') || doc.querySelector('.newTestTitle .TestTitle_name');
           if (h) title = String(h.textContent || '').replace(/\s+/g, ' ').trim();
+        } else if (kind === 'homework') {
+          var wh = doc.querySelector('.mark_title');
+          if (wh) title = String(wh.textContent || '').replace(/\s+/g, ' ').trim();
         }
       } catch (e) {}
       if (!title) {
         try { title = String(doc.title || '').trim(); } catch (e) {}
       }
-      if (!title) title = kind === 'work' ? '章节测试' : '整卷预览';
+      if (!title) title = kind === 'work' ? '章节测试' : (kind === 'homework' ? '作业作答' : '整卷预览');
       out.push({ win: win, doc: doc, kind: kind, title: title });
       return;
     }
@@ -2465,7 +2742,7 @@ self.onmessage=function(e){
   }
 
   async function decryptCxFontForRoot(root) {
-    if (!root || root.kind !== 'work') return { skipped: true, reason: 'not-work' };
+    if (!root || (root.kind !== 'work' && root.kind !== 'homework')) return { skipped: true, reason: 'not-work' };
     var doc = root.doc;
     var W = root.win || HOST_WIN;
     var targets = getCxSecretTargets(doc);
@@ -2529,7 +2806,7 @@ self.onmessage=function(e){
     var out = [];
     for (var i = 0; i < roots.length; i++) {
       var root = roots[i];
-      if (root.kind !== 'work') continue;
+      if (root.kind !== 'work' && root.kind !== 'homework') continue;
       try {
         var res = await decryptCxFontForRoot(root);
         out.push({ title: root.title, result: res });
@@ -2765,6 +3042,115 @@ self.onmessage=function(e){
     return out;
   }
 
+  // ---------- 作业作答页（questionLi + h3.mark_name / stem_answer / answerBg） ----------
+  function readHomeworkOptions(el) {
+    var boxes = [].slice.call(el.querySelectorAll('.stem_answer .answerBg'));
+    var out = [];
+    for (var i = 0; i < boxes.length; i++) {
+      var box = boxes[i];
+      var span = box.querySelector('.num_option_dx, .num_option');
+      if (!span) continue;
+      var content = box.querySelector('.answer_p');
+      out.push({
+        key: String.fromCharCode(65 + out.length),
+        text: cleanText(content ? content.textContent : box.textContent),
+        data: String(span.getAttribute('data') || ''),
+        selected: span.classList.contains('check_answer') || span.classList.contains('check_answer_dx'),
+      });
+    }
+    return out;
+  }
+
+  function parseHomeworkQuestion(el, root) {
+    var doc = root.doc;
+    var qid = el.getAttribute('data') || (el.id || '').replace(/^question/, '');
+    var typeEl = doc.getElementById('answertype' + qid);
+    var typeName = String(el.getAttribute('typename') || '').trim();
+    var h3 = el.querySelector('h3.mark_name') || el.querySelector('h3');
+    var stem = '';
+    var pageNo = 0;
+    if (h3) {
+      var label = h3.querySelector('.colorShallow');
+      if (!typeName && label) typeName = cleanText(label.textContent).replace(/[()（）\s]/g, '');
+      var clone = h3.cloneNode(true);
+      var labels = clone.querySelectorAll('.colorShallow');
+      for (var i = 0; i < labels.length; i++) {
+        if (labels[i].parentNode) labels[i].parentNode.removeChild(labels[i]);
+      }
+      stem = cleanText(clone.textContent);
+      var numMatch = stem.match(/^\s*(\d+)[.．、]\s*/);
+      if (numMatch) {
+        pageNo = parseInt(numMatch[1], 10);
+        stem = stem.slice(numMatch[0].length);
+      }
+      stem = stem.replace(/^\s*【[^】]+】\s*/, '').trim();
+    }
+    if (!typeName && typeEl) typeName = WORK_TYPE_NAMES[typeEl.value] || '';
+    if (!stem) return null;
+
+    var options = readHomeworkOptions(el);
+    var answer = '';
+    var blanks = [];
+    if (typeName === '单选题' || typeName === '多选题') {
+      var selectedIdx = [];
+      options.forEach(function (o, idx) { if (o.selected) selectedIdx.push(idx); });
+      if (!selectedIdx.length) {
+        var hidden = doc.getElementById('answer' + qid);
+        var hiddenVal = hidden ? String(hidden.value || '').trim() : '';
+        if (hiddenVal) {
+          options.forEach(function (o, idx) {
+            if (o.data && hiddenVal.indexOf(o.data) >= 0) selectedIdx.push(idx);
+          });
+        }
+      }
+      if (selectedIdx.length) answer = selectedIdx.map(function (idx) { return String.fromCharCode(65 + idx); }).join('');
+      else answer = answerFromReview(el, typeName, options, doc);
+      if (typeName === '单选题' && answer) answer = answer.charAt(0);
+    } else if (typeName === '判断题') {
+      var selected = options.filter(function (o) { return o.selected; });
+      if (selected.length) answer = selected[0].text;
+      if (answer !== '对' && answer !== '错') {
+        var hiddenJudge = doc.getElementById('answer' + qid);
+        if (hiddenJudge) {
+          if (hiddenJudge.value === 'true') answer = '对';
+          else if (hiddenJudge.value === 'false') answer = '错';
+        }
+      }
+      if (answer !== '对' && answer !== '错') answer = answerFromReview(el, typeName, options, doc);
+    } else if (typeName === '填空题' || typeName === '简答题') {
+      var textAns = readTextAnswers(el, qid, typeName, root);
+      answer = textAns.answer;
+      blanks = textAns.blanks;
+      if (!answer && typeName === '简答题') answer = answerFromReview(el, typeName, options, doc);
+    }
+
+    var scoreEl = el.querySelector('.scoreNum, .newAnswerScore .scoreNum');
+    var score = scoreEl ? parseFloat(cleanText(scoreEl.textContent)) : 0;
+    return {
+      qid: qid,
+      pageNo: pageNo,
+      type: typeName,
+      stem: stem,
+      options: options.map(function (o) { return { key: o.key, text: o.text }; }),
+      answer: answer,
+      blanks: blanks,
+      score: isFinite(score) && score > 0 ? score : 0,
+    };
+  }
+
+  function parseHomeworkRoot(root) {
+    var els = [];
+    try { els = [].slice.call(root.doc.querySelectorAll('.singleQuesId')); } catch (e) {}
+    var out = [];
+    for (var i = 0; i < els.length; i++) {
+      try {
+        var q = parseHomeworkQuestion(els[i], root);
+        if (q) out.push(q);
+      } catch (e) {}
+    }
+    return out;
+  }
+
   var TYPE_ORDER = ['单选题', '多选题', '判断题', '填空题', '简答题'];
   var CN_NUMS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
 
@@ -2830,8 +3216,10 @@ self.onmessage=function(e){
     var results = [];
     for (var i = 0; i < roots.length; i++) {
       var root = roots[i];
-      if (root.kind !== 'work') continue;
-      var questions = parseWorkRoot(root);
+      var questions = [];
+      if (root.kind === 'work') questions = parseWorkRoot(root);
+      else if (root.kind === 'homework') questions = parseHomeworkRoot(root);
+      else continue;
       if (!questions.length) continue;
       var unanswered = questions.filter(function (q) { return !isAnswered(q); }).length;
       results.push({
@@ -2916,7 +3304,7 @@ self.onmessage=function(e){
       var counts = {};
       cur.questions.forEach(function (q) { counts[q.type] = (counts[q.type] || 0) + 1; });
       var typeText = Object.keys(counts).map(function (t) { return t + ' ' + counts[t]; }).join(' / ');
-      info.textContent = '共 ' + cur.questions.length + ' 题（' + typeText + '）' +
+      info.textContent = cur.title + ' · 共 ' + cur.questions.length + ' 题（' + typeText + '）' +
         (cur.unanswered ? '，页面当前未作答 ' + cur.unanswered + ' 题（答案已留空，可手动编辑文本补全）' : '');
     }
 
@@ -3004,6 +3392,7 @@ function parseDaanText(rawInput) {
   const TYPES = '单选题|多选题|判断题|填空题|简答题';
   const RE_SECTION = new RegExp(`^\\s*([一二三四五六七八九十]+)[.．、]\\s*(${TYPES})\\s*[（(]\\s*共\\s*(\\d+)\\s*题(?:\\s*[，,]\\s*[\\d.]+\\s*分)?\\s*[）)]\\s*$`);
   const RE_QUESTION = new RegExp(`^\\s*(\\d+)\\.\\s*[（(]\\s*(${TYPES})\\s*[，,]\\s*([\\d.]+)\\s*分\\s*[）)]\\s*$`);
+  const RE_COMPACT_QUESTION = new RegExp(`^\\s*(\\d+)\\.\\s*[（(]\\s*(${TYPES})\\s*[）)]\\s*(.*)$`);
   const RE_BRACKET_Q = new RegExp(`^\\s*(\\d+)\\s*(?:[.．、]\\s*)?【(${TYPES})】\\s*(.*)$`);
   const RE_BRACKET_NEXT = new RegExp(`^\\s*【(${TYPES})】\\s*(.*)$`);
   const RE_NUMBER = /^\s*(\d+)\s*$/;
@@ -3161,7 +3550,79 @@ function parseDaanText(rawInput) {
     return { ...base, answer: rawAnswer, blanks: [] };
   }
 
+  function finishCompact(block) {
+    const { no, type, score } = block;
+    const body = block.body.slice();
+    const stemLines = [];
+    let idx = 0;
+    for (; idx < body.length; idx++) {
+      const line = body[idx];
+      if (/^\s*[A-Za-zＡ-Ｚ]\s*[.．、]\s*/.test(line)) break;
+      if (/^\s*(?:我的答案|正确答案)\s*[:：]/.test(line)) break;
+      stemLines.push(line);
+    }
+    const stem = stemLines.join(' ').replace(/\s+/g, ' ').trim();
+
+    const options = [];
+    let current = null;
+    for (; idx < body.length; idx++) {
+      const line = body[idx];
+      if (/^\s*(?:我的答案|正确答案)\s*[:：]/.test(line)) break;
+      const m = line.match(/^\s*([A-Ha-hＡ-Ｈａ-ｈ])\s*[.．、]\s*(.*)$/);
+      if (m) {
+        current = { key: m[1].normalize('NFKC').toUpperCase(), text: m[2].trim() };
+        options.push(current);
+      } else if (current && line.trim()) {
+        current.text = (current.text ? current.text + ' ' : '') + line.trim();
+      }
+    }
+
+    const answerLines = body.slice(idx).join('\n');
+    const mineLine = (answerLines.match(/我的答案\s*[:：]\s*([^\n]*)/) || [])[1] || '';
+    const correctRaw = (answerLines.match(/正确答案\s*[:：]\s*([^\n]*)/) || [])[1] || '';
+    const minePart = mineLine.split(/正确答案\s*[:：]/)[0];
+    const earnedMatch = answerLines.match(/(?:^|\n)\s*(\d+(?:\.\d+)?)\s*分\s*(?:\n|$)/);
+    const earned = earnedMatch ? Number(earnedMatch[1]) : null;
+
+    let answer = '';
+    let mine = '';
+    let blanks = [];
+
+    if (type === '判断题') {
+      const pick = (s) => (String(s || '').match(/^\s*(对|错)/) || [])[1] || '';
+      mine = pick(minePart);
+      answer = pick(correctRaw) || mine;
+    } else if (type === '单选题' || type === '多选题') {
+      const pickLetters = (s) => ((String(s || '').match(/^\s*([A-Za-z]+)/) || [])[1] || '').toUpperCase();
+      mine = pickLetters(minePart);
+      answer = pickLetters(correctRaw) || mine;
+    } else if (type === '填空题') {
+      blanks = parseBlankKey(correctRaw || minePart);
+      if (!blanks.length && (correctRaw || minePart)) {
+        blanks = [String(correctRaw || minePart).replace(/[;；]\s*$/, '').trim()];
+      }
+      answer = blanks;
+      mine = parseBlankKey(minePart);
+      if (!mine.length && minePart) mine = [String(minePart).replace(/[;；]\s*$/, '').trim()];
+    } else {
+      mine = minePart.replace(/[;；]\s*$/, '').trim();
+      answer = (correctRaw || minePart).replace(/[;；]\s*$/, '').trim();
+    }
+
+    return {
+      no, type,
+      score: earned != null ? earned : score,
+      stem,
+      answer,
+      mine,
+      earned,
+      options,
+      blanks,
+    };
+  }
+
   function finish(block) {
+    if (block.format === 'compact') return finishCompact(block);
     return block.format === 'new' ? finishNew(block) : finishOld(block);
   }
 
@@ -3187,6 +3648,20 @@ function parseDaanText(rawInput) {
     if (q) {
       if (cur) questions.push(finish(cur));
       cur = { no: Number(q[1]), type: q[2], score: Number(q[3]), section: curSection ? curSection.type : '', format: 'old', body: [] };
+      continue;
+    }
+
+    const compact = ln.match(RE_COMPACT_QUESTION);
+    if (compact) {
+      if (cur) questions.push(finish(cur));
+      cur = {
+        no: Number(compact[1]),
+        type: compact[2],
+        score: null,
+        section: curSection ? curSection.type : '',
+        format: 'compact',
+        body: [compact[3] || ''],
+      };
       continue;
     }
 
