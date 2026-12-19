@@ -56,6 +56,7 @@ tt.x.qos.ym
 3. [grok-playground-grok.futa.de5.net](https://grok.futa.de5.net)
 4. [zi-hf-prox-zi.futa.de5.net/](https://zi.futa.de5.net)
 5. [tg.futa.de5.net](https://tg.futa.de5.net)
+6. [wlop.futa.de5.net](https://wlop.futa.de5.net)
 
 ce725a92-690d-4f9f-af42-0bcba945bac0
 
