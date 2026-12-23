@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TOTP 工具 - Comix</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <style>
+        :root{--dark-bg:#121212;--glass-bg:rgba(255,255,255,0.08);--border-color:rgba(255,255,255,0.1);--primary-accent:#b39ddb;--text-primary:#f5f5f5;--text-secondary:#aaaaaa;--radius-md:12px;--radius-lg:24px;--success:#00C851;--danger:#ff4444}
+        *{box-sizing:border-box}
+        body{margin:0;background:var(--dark-bg);color:var(--text-primary);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100vh}
+        .container{max-width:900px;margin:0 auto;padding:24px 20px}
+        h1{font-size:1.6em;font-weight:600;margin:0 0 6px;color:var(--text-primary);display:flex;align-items:center;gap:10px}
+        h1 small{font-size:0.5em;font-weight:400;color:var(--text-secondary)}
+        .subtitle{color:var(--text-secondary);margin:0 0 28px;font-size:0.9em}
+        h2{font-size:1.05em;font-weight:600;color:var(--text-primary);margin:28px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--border-color)}
+        .card{background:var(--glass-bg);border:1px solid var(--border-color);border-radius:var(--radius-md);padding:18px 20px;margin-bottom:16px}
+        .card-title{font-size:0.85em;color:var(--text-secondary);margin-bottom:10px;font-weight:500}
+        .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+        .grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+        @media(max-width:600px){.grid-2,.grid-3{grid-template-columns:1fr}}
+        label{display:block;font-size:0.82em;color:var(--text-secondary);margin-bottom:4px;font-weight:500}
+        input,select,textarea{width:100%;padding:10px 12px;background:rgba(255,255,255,0.06);border:1px solid transparent;border-radius:var(--radius-md);color:var(--text-primary);font-size:14px;transition:all .2s;font-family:inherit}
+        input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary-accent);background:rgba(255,255,255,0.1)}
+        select{appearance:none;-webkit-appearance:none;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23aaaaaa' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
+        textarea{resize:vertical;min-height:80px;font-family:monospace}
+        .btn{width:100%;padding:10px 16px;border:none;border-radius:var(--radius-md);font-size:14px;font-weight:500;cursor:pointer;transition:all .2s}
+        .btn-primary{background:var(--primary-accent);color:#000}
+        .btn-primary:hover{filter:brightness(1.1)}
+        .btn-secondary{background:rgba(255,255,255,0.06);color:var(--text-secondary);border:1px solid var(--border-color)}
+        .btn-secondary:hover{background:rgba(255,255,255,0.1);color:var(--text-primary)}
+        .btn-row{display:flex;gap:8px;margin-top:12px}
+        .btn-row .btn{width:auto;flex:1}
+        /* TOTP Code Display */
+        .totp-display{text-align:center;padding:20px}
+        .totp-current{font-size:3.2em;font-weight:700;letter-spacing:8px;font-variant-numeric:tabular-nums;color:var(--text-primary);margin:8px 0;font-family:monospace;transition:color .3s}
+        .totp-current.fade{color:var(--text-secondary)}
+        .totp-adjacent{display:flex;justify-content:center;gap:24px;margin-top:12px}
+        .totp-prev,.totp-next{font-size:1.3em;font-weight:500;font-family:monospace;letter-spacing:4px;color:var(--text-secondary);opacity:.5}
+        .totp-prev span,.totp-next span{display:block;font-size:0.5em;letter-spacing:0;opacity:.6;margin-bottom:2px}
+        .totp-countdown-bar{height:4px;background:rgba(255,255,255,0.1);border-radius:2px;overflow:hidden;margin:16px auto 0;max-width:300px}
+        .totp-countdown-fill{height:100%;background:var(--primary-accent);border-radius:2px;transition:width 1s linear;width:100%}
+        .totp-steps{display:flex;justify-content:center;gap:6px;margin-top:8px;font-size:0.75em;color:var(--text-secondary)}
+        .totp-steps span{padding:3px 8px;border-radius:10px;background:rgba(255,255,255,0.04)}
+        .totp-steps span.active{background:var(--primary-accent);color:#000;font-weight:600}
+        /* Verify Result */
+        .verify-status{text-align:center;font-weight:600;padding:8px;border-radius:var(--radius-md);margin-top:8px}
+        .verify-status.success{background:rgba(0,200,81,0.15);color:var(--success)}
+        .verify-status.fail{background:rgba(255,68,68,0.15);color:var(--danger)}
+        .verify-status.wait{background:rgba(255,255,255,0.04);color:var(--text-secondary)}
+        /* QR Code */
+        #qrcode{display:flex;justify-content:center;align-items:center;min-height:210px;background:rgba(255,255,255,0.04);border:1px dashed var(--border-color);border-radius:var(--radius-md);padding:12px}
+        #qrcode img{border-radius:6px}
+        /* Copy */
+        .copy-hint{font-size:0.8em;color:var(--text-secondary);margin-top:6px;text-align:center}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>TOTP <small>Comix</small></h1>
+        <p class="subtitle">生成 otpauth URI 与二维码，并实时验证动态验证码。</p>
+
+        <h2>基础信息</h2>
+        <div class="grid-3">
+            <div>
+                <label for="secret-input">密钥（Base32）</label>
+                <input id="secret-input" type="text" value="JBSWY3DPEHPK3PXP">
+            </div>
+            <div>
+                <label for="issuer-input">Issuer</label>
+                <input id="issuer-input" type="text" value="Comix">
+            </div>
+            <div>
+                <label for="account-input">账户名</label>
+                <input id="account-input" type="text" value="reader">
+            </div>
+        </div>
+        <div class="grid-3">
+            <div>
+                <label for="digits-input">位数</label>
+                <input id="digits-input" type="number" min="6" max="8" value="6">
+            </div>
+            <div>
+                <label for="step-input">时间步长（秒）</label>
+                <input id="step-input" type="number" min="15" max="60" value="30">
+            </div>
+            <div>
+                <label for="algorithm-select">算法</label>
+                <select id="algorithm-select">
+                    <option value="SHA-1" selected>SHA-1</option>
+                    <option value="SHA-256">SHA-256</option>
+                    <option value="SHA-512">SHA-512</option>
+                </select>
+            </div>
+        </div>
+        <button class="btn btn-primary" id="generate-btn">生成二维码</button>
+
+        <h2>实时验证码</h2>
+        <div class="card">
+            <div class="totp-display">
+                <div class="totp-adjacent">
+                    <div class="totp-prev"><span>前一组</span><span id="prev-code">------</span></div>
+                    <div class="totp-next"><span>后一组</span><span id="next-code">------</span></div>
+                </div>
+                <div class="totp-current" id="current-code">------</div>
+                <button class="btn btn-secondary" id="copy-code-btn" style="margin-top:12px;width:auto;padding:8px 16px;font-size:0.85em;">复制验证码</button>
+                <div class="copy-hint" id="copy-code-hint"></div>
+                <div class="totp-steps">
+                    <span id="step-prev">前</span>
+                    <span class="active" id="step-current">当前</span>
+                    <span id="step-next">后</span>
+                </div>
+                <div class="totp-countdown-bar">
+                    <div class="totp-countdown-fill" id="countdown-fill"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="card">
+                <div class="card-title">验证码校验</div>
+                <input id="verify-input" type="text" placeholder="输入6位验证码" maxlength="8">
+                <div class="verify-status wait" id="verify-result">等待输入</div>
+            </div>
+            <div class="card">
+                <div class="card-title">otpauth URI</div>
+                <textarea id="uri-output" rows="3" readonly></textarea>
+                <button class="btn btn-secondary" id="copy-btn">复制 URI</button>
+                <div class="copy-hint" id="copy-hint"></div>
+            </div>
+        </div>
+
+        <h2>二维码</h2>
+        <div class="card">
+            <div id="qrcode"></div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script>
+        const secretInput = document.getElementById('secret-input');
+        const issuerInput = document.getElementById('issuer-input');
+        const accountInput = document.getElementById('account-input');
+        const digitsInput = document.getElementById('digits-input');
+        const stepInput = document.getElementById('step-input');
+        const algorithmSelect = document.getElementById('algorithm-select');
+        const generateBtn = document.getElementById('generate-btn');
+        const uriOutput = document.getElementById('uri-output');
+        const copyBtn = document.getElementById('copy-btn');
+        const copyHint = document.getElementById('copy-hint');
+        const copyCodeBtn = document.getElementById('copy-code-btn');
+        const copyCodeHint = document.getElementById('copy-code-hint');
+        const currentCode = document.getElementById('current-code');
+        const prevCode = document.getElementById('prev-code');
+        const nextCode = document.getElementById('next-code');
+        const countdownFill = document.getElementById('countdown-fill');
+        const stepPrev = document.getElementById('step-prev');
+        const stepCurrent = document.getElementById('step-current');
+        const stepNext = document.getElementById('step-next');
+        const verifyInput = document.getElementById('verify-input');
+        const verifyResult = document.getElementById('verify-result');
+        const qrContainer = document.getElementById('qrcode');
+        let qrcodeInstance = null;
+        let lastRemaining = -1;
+
+        function normalizeTotpInput(value) {
+            return value.replace(/\s+/g, '');
+        }
+
+        function base32ToBytes(secret) {
+            const cleaned = secret.toUpperCase().replace(/[^A-Z2-7]/g, '');
+            const bytes = [];
+            let buffer = 0;
+            let bitsLeft = 0;
+            for (const char of cleaned) {
+                const value = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(char);
+                if (value < 0) continue;
+                buffer = (buffer << 5) | value;
+                bitsLeft += 5;
+                if (bitsLeft >= 8) {
+                    bytes.push((buffer >> (bitsLeft - 8)) & 0xff);
+                    bitsLeft -= 8;
+                }
+            }
+            return new Uint8Array(bytes);
+        }
+
+        async function generateTotpAt(timestampMs, secret, stepSeconds, digits, algorithm) {
+            const counter = BigInt(Math.floor(timestampMs / 1000 / stepSeconds));
+            const counterBytes = new Uint8Array(8);
+            let temp = counter;
+            for (let i = 7; i >= 0; i -= 1) {
+                counterBytes[i] = Number(temp & 0xffn);
+                temp >>= 8n;
+            }
+            const keyBytes = base32ToBytes(secret);
+            const hashName = { 'SHA-1': 'SHA-1', 'SHA-256': 'SHA-256', 'SHA-512': 'SHA-512' }[algorithm] || 'SHA-1';
+            const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: hashName }, false, ['sign']);
+            const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, counterBytes));
+            const offset = signature[signature.length - 1] & 0x0f;
+            const binary = ((signature[offset] & 0x7f) << 24)
+                | (signature[offset + 1] << 16)
+                | (signature[offset + 2] << 8)
+                | signature[offset + 3];
+            const mod = 10 ** digits;
+            return String(binary % mod).padStart(digits, '0');
+        }
+
+        async function isValidTotp(code, secret, stepSeconds, digits, algorithm) {
+            const cleaned = normalizeTotpInput(code);
+            if (!cleaned) return false;
+            const now = Date.now();
+            for (const stepOffset of [-1, 0, 1]) {
+                const candidate = await generateTotpAt(now + stepOffset * stepSeconds * 1000, secret, stepSeconds, digits, algorithm);
+                if (candidate === cleaned) return true;
+            }
+            return false;
+        }
+
+        function buildOtpAuthUri(secret, issuer, account, digits, stepSeconds, algorithm) {
+            const label = encodeURIComponent(`${issuer}:${account}`);
+            const params = new URLSearchParams({
+                secret: normalizeTotpInput(secret).toUpperCase(),
+                issuer,
+                digits: String(digits),
+                period: String(stepSeconds),
+                algorithm
+            });
+            return `otpauth://totp/${label}?${params.toString()}`;
+        }
+
+        function renderQr(text) {
+            qrContainer.innerHTML = '';
+            try {
+                qrcodeInstance = new QRCode(qrContainer, {
+                    text,
+                    width: 200,
+                    height: 200,
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            } catch(e) {
+                qrContainer.innerHTML = '<span style="color:var(--text-secondary);font-size:0.9em;">二维码生成失败</span>';
+            }
+        }
+
+        async function updatePreview() {
+            const secret = secretInput.value.trim();
+            const issuer = issuerInput.value.trim() || 'Comix';
+            const account = accountInput.value.trim() || 'reader';
+            const digits = Math.max(6, Math.min(8, Number(digitsInput.value || 6)));
+            const stepSeconds = Math.max(15, Math.min(60, Number(stepInput.value || 30)));
+            const algorithm = algorithmSelect.value;
+            const uri = buildOtpAuthUri(secret, issuer, account, digits, stepSeconds, algorithm);
+            uriOutput.value = uri;
+            renderQr(uri);
+            const now = Date.now();
+            const code = await generateTotpAt(now, secret, stepSeconds, digits, algorithm);
+            const prev = await generateTotpAt(now - stepSeconds * 1000, secret, stepSeconds, digits, algorithm);
+            const next = await generateTotpAt(now + stepSeconds * 1000, secret, stepSeconds, digits, algorithm);
+            currentCode.textContent = code;
+            prevCode.textContent = prev;
+            nextCode.textContent = next;
+            const remaining = stepSeconds - Math.floor((now / 1000) % stepSeconds);
+            const pct = (remaining / stepSeconds) * 100;
+            countdownFill.style.width = pct + '%';
+            const prevRemaining = lastRemaining;
+            lastRemaining = remaining;
+            if (prevRemaining >= 0 && remaining > prevRemaining) {
+                currentCode.classList.add('fade');
+                setTimeout(() => currentCode.classList.remove('fade'), 200);
+            }
+            if (remaining <= 3) {
+                countdownFill.style.background = 'var(--danger)';
+            } else if (remaining <= 8) {
+                countdownFill.style.background = '#ffbb33';
+            } else {
+                countdownFill.style.background = 'var(--primary-accent)';
+            }
+            [stepPrev, stepCurrent, stepNext].forEach(el => el.classList.remove('active'));
+            stepCurrent.classList.add('active');
+        }
+
+        async function verifyCode() {
+            const secret = secretInput.value.trim();
+            const digits = Math.max(6, Math.min(8, Number(digitsInput.value || 6)));
+            const stepSeconds = Math.max(15, Math.min(60, Number(stepInput.value || 30)));
+            const algorithm = algorithmSelect.value;
+            const val = verifyInput.value.trim();
+            if (!val) {
+                verifyResult.textContent = '等待输入';
+                verifyResult.className = 'verify-status wait';
+                return;
+            }
+            const ok = await isValidTotp(val, secret, stepSeconds, digits, algorithm);
+            verifyResult.textContent = ok ? '验证通过' : '验证失败';
+            verifyResult.className = 'verify-status ' + (ok ? 'success' : 'fail');
+        }
+
+        let copyHintTimer = null;
+        async function copyText(text, hintEl) {
+            if (!text) return;
+            try {
+                await navigator.clipboard.writeText(text);
+            } catch {
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+            }
+            hintEl.textContent = '已复制';
+            if (copyHintTimer) clearTimeout(copyHintTimer);
+            copyHintTimer = setTimeout(() => { hintEl.textContent = ''; }, 2000);
+        }
+
+        generateBtn.addEventListener('click', updatePreview);
+        copyBtn.addEventListener('click', () => copyText(uriOutput.value, copyHint));
+        copyCodeBtn.addEventListener('click', () => {
+            const code = currentCode.textContent.trim();
+            if (!code || code === '------') return;
+            copyText(code, copyCodeHint);
+        });
+        verifyInput.addEventListener('input', verifyCode);
+
+        updatePreview();
+        setInterval(updatePreview, 1000);
+    </script>
+</body>
+</html>
